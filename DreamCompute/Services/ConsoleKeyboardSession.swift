@@ -2,11 +2,13 @@ import Foundation
 
 enum RFBSetEncodings {
     static let messageType: UInt8 = 2
+    /// QEMU Extended Key Event. Signed value -258, transmitted as 0xFFFFFEFE.
+    static let qemuExtendedKeyEvent: Int32 = -258
     /// QEMU LED State. Signed value -261, transmitted as 0xFFFFFEFB.
     static let qemuLedState: Int32 = -261
 
     /// Encodings DreamCompute requires the VNC client to advertise.
-    static let requiredPseudoEncodings: [Int32] = [qemuLedState]
+    static let requiredPseudoEncodings: [Int32] = [qemuExtendedKeyEvent, qemuLedState]
 
     static func packet(encodings: [Int32]) -> Data {
         var data = Data([messageType, 0])

@@ -637,6 +637,7 @@ final class ConsoleController: ObservableObject {
     private var pendingStrokes: [RFBKeyStroke] = []
     private var sendingKeys = false
     private var capsLock = ConsoleCapsLockController()
+    private(set) var supportsQemuExtendedKeyEvent = false
     let viewportDriver = ConsoleViewportDriver()
 
     func setMode(_ mode: String) { eval("window.DC && window.DC.setMode('\(mode)')") }
@@ -718,10 +719,27 @@ final class ConsoleController: ObservableObject {
     }
 
     func prepareKeyboardSession() {
-        capsLock.beginConnection()
-        onCapsLock?(nil)
+        // A LED rectangle can arrive before the connected message. Keep that
+        // report so the Caps pill stays tied to the server, and so the one-shot
+        // reset is not discarded and then skipped.
+        if !capsLock.sawInitialLED {
+            capsLock.beginConnection()
+            onCapsLock?(nil)
+        } else {
+            onCapsLock?(capsLock.remoteCapsLock)
+        }
         releaseRemoteModifiers()
         onKeyboardReset?()
+    }
+
+    func endKeyboardSession() {
+        capsLock.beginConnection()
+        supportsQemuExtendedKeyEvent = false
+        onCapsLock?(nil)
+    }
+
+    func noteQEMUExtendedKeySupport() {
+        supportsQemuExtendedKeyEvent = true
     }
 
     func handleLED(bitmask: UInt8) {
@@ -837,11 +855,19 @@ final class ConsoleController: ObservableObject {
         Task { @MainActor in
             while !pendingStrokes.isEmpty {
                 let stroke = pendingStrokes.removeFirst()
-                socketSession?.send(RFBKeyEvent.packet(keysym: stroke.keysym, down: stroke.down))
+                socketSession?.send(packet(for: stroke))
                 try? await Task.sleep(nanoseconds: RFBKeyEvent.paceNanoseconds)
             }
             sendingKeys = false
         }
+    }
+
+    private func packet(for stroke: RFBKeyStroke) -> Data {
+        if supportsQemuExtendedKeyEvent,
+           let xt = RFBQEMUExtendedKeyEvent.xtKeycode(for: stroke.keysym) {
+            return RFBQEMUExtendedKeyEvent.packet(keysym: stroke.keysym, down: stroke.down, xtKeycode: xt)
+        }
+        return RFBKeyEvent.packet(keysym: stroke.keysym, down: stroke.down)
     }
 
     func closeNativeSocket() {
@@ -1006,7 +1032,10 @@ struct ConsoleWebView: UIViewRepresentable {
                 case "ledstate":
                     let raw = (body["ledState"] as? NSNumber)?.uint8Value ?? 0
                     self.controller.handleLED(bitmask: raw)
+                case "qemuextkey":
+                    self.controller.noteQEMUExtendedKeySupport()
                 case "disconnected":
+                    self.controller.endKeyboardSession()
                     self.controller.onStatus?(body["text"] as? String ?? "Disconnected")
                 case "wsConnect":
                     self.startNativeSocket()
@@ -1157,6 +1186,8 @@ struct ConsoleKeyboardResponder: UIViewRepresentable {
 
     func makeUIView(context: Context) -> KeyboardCaptureView {
         let view = KeyboardCaptureView()
+        view.autocapitalizationType = .none
+        view.autocorrectionType = .no
         view.coordinator = context.coordinator
         return view
     }
@@ -1166,6 +1197,8 @@ struct ConsoleKeyboardResponder: UIViewRepresentable {
         context.coordinator.onDelete = onDelete
         context.coordinator.onDismiss = onDismiss
         uiView.coordinator = context.coordinator
+        uiView.autocapitalizationType = .none
+        uiView.autocorrectionType = .no
         if isActive {
             if !uiView.isFirstResponder {
                 DispatchQueue.main.async { uiView.becomeFirstResponder() }
@@ -1198,6 +1231,7 @@ final class KeyboardCaptureView: UIView, UIKeyInput {
     var keyboardType: UIKeyboardType = .asciiCapable
     var autocorrectionType: UITextAutocorrectionType = .no
     var autocapitalizationType: UITextAutocapitalizationType = .none
+    var textContentType: UITextContentType? = nil
     var spellCheckingType: UITextSpellCheckingType = .no
     var smartQuotesType: UITextSmartQuotesType = .no
     var smartDashesType: UITextSmartDashesType = .no

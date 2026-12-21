@@ -11,6 +11,7 @@
 		078F532FD76D9347CE0DF2D3 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51A22590CBC46FF904E9C06 /* RootView.swift */; };
 		083CD5F3227DCF0863BCC89F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */; };
 		08AD0233A59DA52892DB126E /* ConsoleURLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA5020AE22B5829DE7306E8 /* ConsoleURLParser.swift */; };
+		095870D88D7C5003A0E6332D /* RFBQEMUExtendedKeyEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EE1964840C879260DD1F7C /* RFBQEMUExtendedKeyEvent.swift */; };
 		274287C5E7690F1FA806A7B9 /* NovaDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43483DB65045D7AA3BB76A78 /* NovaDecoder.swift */; };
 		307C1AE56F5CD652FC385FEF /* ConsoleKeyboardInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */; };
 		32B518DD1CA78692787EB026 /* OpenStackClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E29DDE484219B2E1C3F21D /* OpenStackClient.swift */; };
@@ -72,6 +73,7 @@
 		6DC81FECE1C9FE6B2DA74DCA /* DreamComputeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DreamComputeTests.swift; sourceTree = "<group>"; };
 		7A46A58B2FF39D0FB0E46243 /* OpenRCParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenRCParser.swift; sourceTree = "<group>"; };
 		7BA5020AE22B5829DE7306E8 /* ConsoleURLParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleURLParser.swift; sourceTree = "<group>"; };
+		80EE1964840C879260DD1F7C /* RFBQEMUExtendedKeyEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RFBQEMUExtendedKeyEvent.swift; sourceTree = "<group>"; };
 		88CE9FF0319A1E362BF2AE4C /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
 		890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
 		8BADED677A77D3C275A75416 /* DreamComputeTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = DreamComputeTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -143,6 +145,7 @@
 				3FFF1AE6874AE628B8A2813C /* RFBClipboard.swift */,
 				8C5F53A51135725E8F7F2152 /* RFBKeyEvent.swift */,
 				C8C777DDFCDB877AE7FBF11A /* RFBPointerEvent.swift */,
+				80EE1964840C879260DD1F7C /* RFBQEMUExtendedKeyEvent.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -311,6 +314,7 @@
 				5951E18BFCF5B5417DE170AD /* RFBClipboard.swift in Sources */,
 				4C23913BDBB549272DD0389A /* RFBKeyEvent.swift in Sources */,
 				67C93347E4CE9551AAA19E7E /* RFBPointerEvent.swift in Sources */,
+				095870D88D7C5003A0E6332D /* RFBQEMUExtendedKeyEvent.swift in Sources */,
 				078F532FD76D9347CE0DF2D3 /* RootView.swift in Sources */,
 				A7B3F70F97160B61B90FB537 /* SettingsView.swift in Sources */,
 				D3B8953E9297CB82D5C17D9D /* SignInView.swift in Sources */,
@@ -409,7 +413,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -423,7 +427,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.6;
+				MARKETING_VERSION = 1.0.7;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -486,7 +490,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 7;
+				CURRENT_PROJECT_VERSION = 8;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -506,7 +510,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.6;
+				MARKETING_VERSION = 1.0.7;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

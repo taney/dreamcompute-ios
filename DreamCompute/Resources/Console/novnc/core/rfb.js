@@ -2677,6 +2677,7 @@ export default class RFB extends EventTargetMixin {
 
             case encodings.pseudoEncodingQEMUExtendedKeyEvent:
                 this._qemuExtKeyEventSupported = true;
+                this.dispatchEvent(new CustomEvent("qemuextkey", { detail: { supported: true } }));
                 return true;
 
             case encodings.pseudoEncodingDesktopName:

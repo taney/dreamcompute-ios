@@ -173,8 +173,32 @@ const CODES = {
   Escape: "Escape", Tab: "Tab", BackSpace: "Backspace", Return: "Enter", Delete: "Delete",
   Home: "Home", End: "End", Page_Up: "PageUp", Page_Down: "PageDown",
   Left: "ArrowLeft", Up: "ArrowUp", Right: "ArrowRight", Down: "ArrowDown",
-  Control_L: "ControlLeft", Alt_L: "AltLeft", Super_L: "MetaLeft"
+  Control_L: "ControlLeft", Alt_L: "AltLeft", Super_L: "MetaLeft",
+  Shift_L: "ShiftLeft", Shift_R: "ShiftRight", Caps_Lock: "CapsLock"
 };
+
+const CHAR_CODES = {
+  a: "KeyA", b: "KeyB", c: "KeyC", d: "KeyD", e: "KeyE", f: "KeyF", g: "KeyG",
+  h: "KeyH", i: "KeyI", j: "KeyJ", k: "KeyK", l: "KeyL", m: "KeyM", n: "KeyN",
+  o: "KeyO", p: "KeyP", q: "KeyQ", r: "KeyR", s: "KeyS", t: "KeyT", u: "KeyU",
+  v: "KeyV", w: "KeyW", x: "KeyX", y: "KeyY", z: "KeyZ",
+  "1": "Digit1", "2": "Digit2", "3": "Digit3", "4": "Digit4", "5": "Digit5",
+  "6": "Digit6", "7": "Digit7", "8": "Digit8", "9": "Digit9", "0": "Digit0",
+  "-": "Minus", "=": "Equal", "[": "BracketLeft", "]": "BracketRight",
+  "\\": "Backslash", ";": "Semicolon", "'": "Quote", ",": "Comma",
+  ".": "Period", "/": "Slash", "`": "Backquote", " ": "Space",
+  "!": "Digit1", "@": "Digit2", "#": "Digit3", "$": "Digit4", "%": "Digit5",
+  "^": "Digit6", "&": "Digit7", "*": "Digit8", "(": "Digit9", ")": "Digit0",
+  "_": "Minus", "+": "Equal", "{": "BracketLeft", "}": "BracketRight",
+  "|": "Backslash", ":": "Semicolon", "\"": "Quote", "<": "Comma",
+  ">": "Period", "?": "Slash", "~": "Backquote"
+};
+
+function codeForCharacter(ch) {
+  if (CHAR_CODES[ch]) return CHAR_CODES[ch];
+  const lower = ch.toLowerCase();
+  return CHAR_CODES[lower];
+}
 
 function sendKeysym(keysym, code, down) {
   if (demo) {
@@ -232,14 +256,15 @@ function typeText(text) {
       const codePoint = ch.codePointAt(0);
       if (codePoint < 0x20 || codePoint > 0x7e) continue;
       const keysym = codePoint;
+      const code = codeForCharacter(ch);
       if (isShiftedCharacter(ch)) {
         await sendPacedKeysym(KEYS.Shift_L, "ShiftLeft", true);
-        await sendPacedKeysym(keysym, undefined, true);
-        await sendPacedKeysym(keysym, undefined, false);
+        await sendPacedKeysym(keysym, code, true);
+        await sendPacedKeysym(keysym, code, false);
         await sendPacedKeysym(KEYS.Shift_L, "ShiftLeft", false);
       } else {
-        await sendPacedKeysym(keysym, undefined, true);
-        await sendPacedKeysym(keysym, undefined, false);
+        await sendPacedKeysym(keysym, code, true);
+        await sendPacedKeysym(keysym, code, false);
       }
     }
   });
@@ -347,6 +372,9 @@ function connectLive() {
     handshakeStage = "connected";
     clearWatchdog();
     setStatus("Connected");
+    if (rfb._qemuExtKeyEventSupported) {
+      post("qemuextkey", { supported: true });
+    }
     post("connected", { name: rfb._fbName || serverName });
     applyTransform();
   });
@@ -364,6 +392,9 @@ function connectLive() {
   rfb.addEventListener("ledstate", (ev) => {
     const ledState = ev.detail && typeof ev.detail.ledState === "number" ? ev.detail.ledState : 0;
     post("ledstate", { ledState });
+  });
+  rfb.addEventListener("qemuextkey", () => {
+    post("qemuextkey", { supported: true });
   });
   rfb.addEventListener("desktopname", (ev) => {
     post("desktop", { name: ev.detail.name });

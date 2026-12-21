@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 @testable import DreamCompute
 
@@ -483,6 +484,27 @@ final class RFBKeyEventTests: XCTestCase {
         )
     }
 
+    func testLowercaseLettersNeverPressShift() {
+        let shiftDown = Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1])
+        let shiftUp = Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1])
+        for scalar in UnicodeScalar("a").value...UnicodeScalar("z").value {
+            let character = Character(UnicodeScalar(scalar)!)
+            let packets = RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: character))
+            XCTAssertEqual(packets.count, 2, "Lowercase \(character) must be a plain key tap")
+            XCTAssertFalse(packets.contains(shiftDown) || packets.contains(shiftUp))
+            XCTAssertEqual(packets[0], Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, UInt8(scalar)]))
+            XCTAssertEqual(packets[1], Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, UInt8(scalar)]))
+        }
+        XCTAssertEqual(RFBKeyEvent.normalize("ps auz"), "ps auz")
+    }
+
+    func testKeyboardCaptureKeepsLowercaseTraits() {
+        let view = KeyboardCaptureView()
+        XCTAssertEqual(view.autocapitalizationType, .none)
+        XCTAssertEqual(view.autocorrectionType, .no)
+        XCTAssertEqual(RFBKeyEvent.normalize("p"), "p")
+    }
+
     func testUppercaseLettersWrapShiftL() {
         XCTAssertEqual(
             RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "A")),
@@ -645,11 +667,122 @@ final class RFBPointerEventTests: XCTestCase {
 }
 
 final class ConsoleKeyboardSessionTests: XCTestCase {
-    func testSetEncodingsIncludesQEMULedState() {
+    func testSetEncodingsIncludesQEMUExtendedKeysAndLedState() {
+        XCTAssertEqual(RFBSetEncodings.qemuExtendedKeyEvent, -258)
         XCTAssertEqual(RFBSetEncodings.qemuLedState, -261)
-        XCTAssertTrue(RFBSetEncodings.requiredPseudoEncodings.contains(-261))
+        XCTAssertEqual(RFBSetEncodings.requiredPseudoEncodings, [-258, -261])
         let packet = RFBSetEncodings.packet(encodings: RFBSetEncodings.requiredPseudoEncodings)
-        XCTAssertEqual(packet, Data([0x02, 0x00, 0x00, 0x01, 0xFF, 0xFF, 0xFE, 0xFB]))
+        XCTAssertEqual(
+            packet,
+            Data([0x02, 0x00, 0x00, 0x02, 0xFF, 0xFF, 0xFE, 0xFE, 0xFF, 0xFF, 0xFE, 0xFB])
+        )
+    }
+
+    func testQEMUExtendedKeyEventFraming() {
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "a")),
+            [
+                Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x61, 0x00, 0x00, 0x00, 0x1E]),
+                Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61, 0x00, 0x00, 0x00, 0x1E])
+            ]
+        )
+        let letterCodes: [Character: UInt8] = [
+            "a": 0x1E, "b": 0x30, "c": 0x2E, "d": 0x20, "e": 0x12, "f": 0x21,
+            "g": 0x22, "h": 0x23, "i": 0x17, "j": 0x24, "k": 0x25, "l": 0x26,
+            "m": 0x32, "n": 0x31, "o": 0x18, "p": 0x19, "q": 0x10, "r": 0x13,
+            "s": 0x1F, "t": 0x14, "u": 0x16, "v": 0x2F, "w": 0x11, "x": 0x2D,
+            "y": 0x15, "z": 0x2C
+        ]
+        for (character, code) in letterCodes {
+            let keysym = UInt32(character.asciiValue!)
+            XCTAssertEqual(
+                RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.strokes(for: character)),
+                [
+                    extendedPacket(keysym: keysym, down: true, xt: UInt32(code)),
+                    extendedPacket(keysym: keysym, down: false, xt: UInt32(code))
+                ],
+                "Lowercase \(character) must use the unshifted XT scancode"
+            )
+        }
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "Az")),
+            [
+                Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xE1, 0x00, 0x00, 0x00, 0x2A]),
+                Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00, 0x1E]),
+                Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41, 0x00, 0x00, 0x00, 0x1E]),
+                Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1, 0x00, 0x00, 0x00, 0x2A]),
+                Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x2C]),
+                Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x7A, 0x00, 0x00, 0x00, 0x2C])
+            ]
+        )
+        let shifted: [(Character, UInt32, UInt32)] = [
+            ("!", 0x21, 0x02), ("@", 0x40, 0x03), ("#", 0x23, 0x04),
+            ("$", 0x24, 0x05), ("%", 0x25, 0x06)
+        ]
+        for (character, keysym, xt) in shifted {
+            XCTAssertEqual(
+                RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.strokes(for: character)),
+                [
+                    Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xE1, 0x00, 0x00, 0x00, 0x2A]),
+                    extendedPacket(keysym: keysym, down: true, xt: xt),
+                    extendedPacket(keysym: keysym, down: false, xt: xt),
+                    Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1, 0x00, 0x00, 0x00, 0x2A])
+                ],
+                "Shifted symbol \(character)"
+            )
+        }
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.tap(RFBKeyEvent.returnKey)),
+            [
+                extendedPacket(keysym: 0xFF0D, down: true, xt: 0x1C),
+                extendedPacket(keysym: 0xFF0D, down: false, xt: 0x1C)
+            ]
+        )
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packets(for: RFBKeyEvent.tap(RFBKeyEvent.backspace)),
+            [
+                extendedPacket(keysym: 0xFF08, down: true, xt: 0x0E),
+                extendedPacket(keysym: 0xFF08, down: false, xt: 0x0E)
+            ]
+        )
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packets(for: ConsoleKeyboardSession.capsLockPulse()),
+            [
+                extendedPacket(keysym: 0xFFE5, down: true, xt: 0x3A),
+                extendedPacket(keysym: 0xFFE5, down: false, xt: 0x3A)
+            ]
+        )
+        XCTAssertEqual(RFBQEMUExtendedKeyEvent.rfbKeycode(0xE048), 0xC8)
+        XCTAssertEqual(
+            RFBQEMUExtendedKeyEvent.packet(keysym: 0xFF52, down: true, xtKeycode: 0xE048),
+            Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0x52, 0x00, 0x00, 0x00, 0xC8])
+        )
+    }
+
+    func testLedStateParsingAndStatelessCapsWithoutLED() {
+        XCTAssertEqual(RFBQEMULedStateRect.parse(encoding: -261, payload: Data([0x04])), 0x04)
+        XCTAssertNil(RFBQEMULedStateRect.parse(encoding: -261, payload: Data()))
+        XCTAssertNil(RFBQEMULedStateRect.parse(encoding: -258, payload: Data([0x04])))
+
+        var session = ConsoleCapsLockController()
+        session.beginConnection()
+        XCTAssertNil(session.remoteCapsLock)
+        XCTAssertFalse(session.indicatorOn)
+        XCTAssertTrue(session.usesStatelessToggle)
+
+        let led = RFBQEMULedStateRect.parse(encoding: -261, payload: Data([0x04]))!
+        let reset = session.handleLED(QEMULedState(raw: led))
+        XCTAssertEqual(reset, ConsoleKeyboardSession.capsLockPulse())
+        XCTAssertTrue(session.indicatorOn)
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
+
+        session.beginConnection()
+        XCTAssertFalse(session.indicatorOn)
+        XCTAssertNil(session.remoteCapsLock)
+    }
+
+    private func extendedPacket(keysym: UInt32, down: Bool, xt: UInt32) -> Data {
+        RFBQEMUExtendedKeyEvent.packet(keysym: keysym, down: down, xtKeycode: xt)
     }
 
     func testInitialCapsLockLEDResetsOnce() {

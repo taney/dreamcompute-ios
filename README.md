@@ -3,7 +3,7 @@
 Native SwiftUI iOS 17+ client for DreamHost DreamCompute (OpenStack) Ubuntu cloud servers, with a built-in noVNC hypervisor console.
 
 - Bundle ID: `co.taney.dreamcompute`
-- Version: `1.0.6` (build `7`)
+- Version: `1.0.7` (build `8`)
 - Default Keystone: `https://iad2.dreamcompute.com:5000/v3`
 
 ## Features
