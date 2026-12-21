@@ -561,3 +561,85 @@ final class RFBKeyEventTests: XCTestCase {
         XCTAssertEqual(RFBKeyEvent.paceNanoseconds, 12_000_000)
     }
 }
+
+final class ConsoleViewportTests: XCTestCase {
+    private func fittedViewport() -> ConsoleViewport {
+        ConsoleViewport(
+            framebuffer: CGSize(width: 1280, height: 800),
+            viewSize: CGSize(width: 400, height: 800),
+            insets: ConsoleViewportInsets(top: 50, leading: 0, bottom: 150, trailing: 0)
+        )
+    }
+
+    func testZoomClampsBetweenFitAndFourTimesFit() {
+        var viewport = fittedViewport()
+        let fit = viewport.fitScale
+        XCTAssertEqual(fit, 400.0 / 1280.0, accuracy: 0.0001)
+        XCTAssertEqual(ConsoleViewport.clampedZoom(fit * 0.2, fitScale: fit), fit, accuracy: 0.0001)
+        XCTAssertEqual(ConsoleViewport.clampedZoom(fit * 8, fitScale: fit), fit * 4, accuracy: 0.0001)
+        viewport.setZoom(fit * 9)
+        XCTAssertEqual(viewport.zoomScale, fit * 4, accuracy: 0.0001)
+        viewport.setZoom(fit * 0.1)
+        XCTAssertEqual(viewport.zoomScale, fit, accuracy: 0.0001)
+    }
+
+    func testPinchKeepsFramebufferPointUnderMidpoint() {
+        var viewport = fittedViewport()
+        let anchor = CGPoint(x: viewport.visibleRect.midX, y: viewport.visibleRect.midY)
+        let before = viewport.framebufferPoint(from: anchor)
+        viewport.pinch(to: viewport.fitScale * 3, midpoint: anchor)
+        let after = viewport.framebufferPoint(from: anchor)
+        XCTAssertEqual(after.x, before.x, accuracy: 0.75)
+        XCTAssertEqual(after.y, before.y, accuracy: 0.75)
+        XCTAssertEqual(viewport.zoomScale, viewport.fitScale * 3, accuracy: 0.0001)
+    }
+
+    func testPanClampsToScaledFramebufferBounds() {
+        var viewport = fittedViewport()
+        viewport.setZoom(viewport.fitScale * 3)
+        viewport.panBy(CGPoint(x: 4000, y: 4000))
+        let visible = viewport.visibleRect
+        let scaled = viewport.scaledSize
+        XCTAssertEqual(viewport.pan.x, visible.minX, accuracy: 0.01)
+        XCTAssertEqual(viewport.pan.y, visible.minY, accuracy: 0.01)
+        viewport.panBy(CGPoint(x: -8000, y: -8000))
+        XCTAssertEqual(viewport.pan.x, visible.maxX - scaled.width, accuracy: 0.01)
+        XCTAssertEqual(viewport.pan.y, visible.maxY - scaled.height, accuracy: 0.01)
+    }
+
+    func testScreenToFramebufferConversionUsesZoomAndPan() {
+        var viewport = fittedViewport()
+        viewport.setZoom(viewport.fitScale * 2)
+        viewport.panBy(CGPoint(x: -40, y: -30))
+        let framebuffer = CGPoint(x: 320, y: 200)
+        let screen = viewport.viewPoint(from: framebuffer)
+        let mapped = viewport.framebufferPoint(from: screen)
+        XCTAssertEqual(mapped.x, framebuffer.x, accuracy: 0.01)
+        XCTAssertEqual(mapped.y, framebuffer.y, accuracy: 0.01)
+
+        let fitted = fittedViewport()
+        let center = CGPoint(x: fitted.visibleRect.midX, y: fitted.visibleRect.midY)
+        let mappedCenter = fitted.framebufferPoint(from: center)
+        XCTAssertEqual(mappedCenter.x, 640, accuracy: 1)
+        XCTAssertEqual(mappedCenter.y, 400, accuracy: 1)
+    }
+}
+
+final class RFBPointerEventTests: XCTestCase {
+    func testScrollWheelPacketsPressAndRelease() {
+        XCTAssertEqual(
+            RFBPointerEvent.wheel(up: true, x: 10, y: 20),
+            [
+                Data([0x05, 0x08, 0x00, 0x0A, 0x00, 0x14]),
+                Data([0x05, 0x00, 0x00, 0x0A, 0x00, 0x14])
+            ]
+        )
+        XCTAssertEqual(
+            RFBPointerEvent.wheel(up: false, x: 10, y: 20),
+            [
+                Data([0x05, 0x10, 0x00, 0x0A, 0x00, 0x14]),
+                Data([0x05, 0x00, 0x00, 0x0A, 0x00, 0x14])
+            ]
+        )
+    }
+}

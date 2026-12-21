@@ -21,6 +21,10 @@ let remoteClipboard = "";
 let userZoom = 1;
 let panX = 0;
 let panY = 0;
+let viewportManaged = false;
+let scrollMode = false;
+let demoScroll = 0;
+let reportedFramebuffer = "";
 let cursor = { x: 640, y: 400 };
 let dragLock = false;
 let buttonMask = 0;
@@ -53,23 +57,40 @@ function setStatus(text) {
   post("status", { text });
 }
 
+function framebufferCanvas() {
+  return screen.querySelector("canvas") || demoCanvas;
+}
+
+function reportFramebuffer() {
+  const canvas = framebufferCanvas();
+  if (!canvas) return;
+  canvas.style.width = canvas.width + "px";
+  canvas.style.height = canvas.height + "px";
+  canvas.style.display = "block";
+  const key = canvas.width + "x" + canvas.height;
+  if (key === reportedFramebuffer) return;
+  reportedFramebuffer = key;
+  post("framebuffer", { width: canvas.width, height: canvas.height });
+}
+
 function applyTransform() {
-  const base = baseScale();
-  const scale = base * userZoom;
-  screen.style.transformOrigin = "0 0";
-  if (scaleMode === "native" || userZoom !== 1) {
-    screen.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
-  } else if (scaleMode === "fill") {
-    screen.style.transform = `scale(${scale})`;
-    screen.style.transformOrigin = "center center";
-  } else {
-    screen.style.transform = "none";
+  const canvas = framebufferCanvas();
+  if (canvas) {
+    canvas.style.width = canvas.width + "px";
+    canvas.style.height = canvas.height + "px";
+    canvas.style.objectFit = "fill";
+    screen.style.width = canvas.width + "px";
+    screen.style.height = canvas.height + "px";
   }
+  const scale = viewportManaged ? userZoom : baseScale();
+  screen.style.transformOrigin = "0 0";
+  screen.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
   if (rfb) {
-    rfb.scaleViewport = scaleMode === "fit" && userZoom === 1;
-    rfb.clipViewport = scaleMode !== "fit" || userZoom !== 1;
+    rfb.scaleViewport = false;
+    rfb.clipViewport = false;
     rfb.dragViewport = false;
   }
+  reportFramebuffer();
 }
 
 function baseScale() {
@@ -313,7 +334,8 @@ function connectLive() {
   setStatus("Connecting native binary WebSocket…");
   nativeChannel = createNativeChannel();
   rfb = new RFB(screen, nativeChannel, { shared: true });
-  rfb.scaleViewport = scaleMode === "fit";
+  rfb.scaleViewport = false;
+  rfb.clipViewport = false;
   rfb.resizeSession = false;
   rfb.showDotCursor = true;
   rfb.background = "#111827";
@@ -361,20 +383,30 @@ window.addEventListener("unhandledrejection", (ev) => {
 
 function setupDemo() {
   demoCanvas = document.createElement("canvas");
-  const scale = 2;
-  demoCanvas.width = Math.max(800, Math.floor(window.innerWidth * scale));
-  demoCanvas.height = Math.max(600, Math.floor(window.innerHeight * scale));
-  demoCanvas.style.width = "100%";
-  demoCanvas.style.height = "100%";
+  demoCanvas.width = 1280;
+  demoCanvas.height = 800;
+  demoCanvas.style.width = "1280px";
+  demoCanvas.style.height = "800px";
   demoCanvas.style.display = "block";
-  demoCanvas.style.objectFit = scaleMode === "fill" ? "cover" : "contain";
+  demoCanvas.style.objectFit = "fill";
   screen.appendChild(demoCanvas);
   demoCtx = demoCanvas.getContext("2d");
+  demoLines = [
+    "Ubuntu 26.04.1 LTS console scrollback",
+    "tty1 ignores mouse wheel events; PgUp/PgDn and Shift+PgUp/PgDn move the text console.",
+    "GUI desktops, xterm, and tmux mouse mode consume VNC wheel button 4/5.",
+    ""
+  ].concat(demoLines);
+  for (let i = 1; i <= 18; i += 1) {
+    demoLines.push(`scrollback line ${i}: earlier console output`);
+  }
+  demoLines.push("");
   cursor.x = demoCanvas.width * 0.46;
   cursor.y = demoCanvas.height * 0.55;
   drawDemo();
   setStatus("Demo console · Ubuntu 24.04");
   post("connected", { name: serverName, demo: true });
+  reportFramebuffer();
   placeCursor(cursor.x, cursor.y);
 }
 
@@ -423,14 +455,24 @@ function drawDemo() {
   ctx.font = `${mono}px ui-monospace, Menlo, monospace`;
   let y = ty + bar + Math.floor(mono * 1.4);
   const lineH = Math.floor(mono * 1.35);
-  const visible = demoLines.slice(-18);
+  const windowSize = 16;
+  const maxScroll = Math.max(0, demoLines.length - windowSize);
+  demoScroll = Math.max(0, Math.min(maxScroll, demoScroll));
+  const end = demoLines.length - demoScroll;
+  const start = Math.max(0, end - windowSize);
+  const visible = demoLines.slice(start, end);
   for (const line of visible) {
     ctx.fillStyle = "#d1d5db";
     ctx.fillText(line, tx + 18, y);
     y += lineH;
   }
   ctx.fillStyle = "#86efac";
-  ctx.fillText(demoPrompt + demoBuffer + "█", tx + 18, y);
+  if (demoScroll === 0) {
+    ctx.fillText(demoPrompt + demoBuffer + "█", tx + 18, y);
+  } else {
+    ctx.fillStyle = "#fbbf24";
+    ctx.fillText(`scrollback  −${demoScroll}`, tx + 18, y);
+  }
 
   const dockY = h * 0.74;
   roundRect(ctx, w / 2 - 190, dockY, 380, bar + 6, 16, "rgba(20,20,22,0.92)");
@@ -451,8 +493,22 @@ function roundRect(ctx, x, y, w, h, r, fill) {
   ctx.fill();
 }
 
+function demoScrollBy(lines) {
+  demoScroll = Math.max(0, demoScroll + lines);
+  drawDemo();
+}
+
 function demoTypeKey(keysym) {
+  if (keysym === KEYS.Page_Up) {
+    demoScrollBy(8);
+    return;
+  }
+  if (keysym === KEYS.Page_Down) {
+    demoScrollBy(-8);
+    return;
+  }
   if (keysym === KEYS.Return) {
+    demoScroll = 0;
     demoLines.push(demoPrompt + demoBuffer);
     const cmd = demoBuffer.trim();
     if (cmd === "uname -a") {
@@ -474,8 +530,14 @@ function demoTypeKey(keysym) {
 }
 
 function demoPointer(x, y, mask) {
+  cursor.x = x;
+  cursor.y = y;
   placeCursor(x, y);
-  if (mask & 1) {
+  if (mask & 8) {
+    demoScrollBy(3);
+  } else if (mask & 16) {
+    demoScrollBy(-3);
+  } else if (mask & 1) {
     demoLines.push(`[click] left at ${Math.round(x)}, ${Math.round(y)}`);
     drawDemo();
   } else if (mask & 4) {
@@ -484,10 +546,13 @@ function demoPointer(x, y, mask) {
   }
 }
 
+function scrollWheel(up) {
+  const mask = up ? 8 : 16;
+  sendMouse(cursor.x, cursor.y, mask);
+  sendMouse(cursor.x, cursor.y, 0);
+}
+
 function refit() {
-  if (demo && demoCanvas) {
-    demoCanvas.style.objectFit = scaleMode === "fill" ? "cover" : (scaleMode === "native" ? "none" : "contain");
-  }
   applyTransform();
   if (mode === "trackpad") placeCursor(cursor.x, cursor.y);
 }
@@ -525,9 +590,20 @@ screen.addEventListener("touchcancel", (ev) => {
 function beginGesture(ev) {
   const count = ev.touches.length;
   const now = Date.now();
+  if (scrollMode) {
+    gesture = { kind: "native-scroll" };
+    return;
+  }
+  if (count >= 2) {
+    clearTimeout(gesture && gesture.timer);
+    gesture = { kind: "native-viewport" };
+    return;
+  }
   if (mode === "touch") {
     if (count === 1) {
       const p = canvasPoint(ev.touches[0].clientX, ev.touches[0].clientY);
+      cursor.x = p.x;
+      cursor.y = p.y;
       gesture = { kind: "touch", x: p.x, y: p.y, moved: false, start: now, long: false };
       gesture.timer = setTimeout(() => {
         if (gesture && !gesture.moved) {
@@ -538,11 +614,6 @@ function beginGesture(ev) {
           buttonMask = 0;
         }
       }, 450);
-    } else if (count === 2) {
-      clearTimeout(gesture && gesture.timer);
-      const a = ev.touches[0];
-      const b = ev.touches[1];
-      gesture = { kind: "pinch", dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: userZoom };
     }
   } else {
     if (count === 1) {
@@ -553,8 +624,6 @@ function beginGesture(ev) {
         buttonMask = 1;
         sendMouse(cursor.x, cursor.y, 1);
       }
-    } else if (count === 2) {
-      gesture = { kind: "scroll", lastY: (ev.touches[0].clientY + ev.touches[1].clientY) / 2, moved: false };
     }
   }
 }
@@ -574,16 +643,11 @@ function moveGesture(ev) {
     gesture.x = p.x;
     gesture.y = p.y;
     if (gesture.moved) sendMouse(p.x, p.y, buttonMask);
-  } else if (mode === "touch" && gesture.kind === "pinch" && ev.touches.length === 2) {
-    const a = ev.touches[0];
-    const b = ev.touches[1];
-    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
-    userZoom = Math.max(0.5, Math.min(4, gesture.zoom * (dist / Math.max(gesture.dist, 1))));
-    applyTransform();
   } else if (mode === "trackpad" && (gesture.kind === "glide" || gesture.kind === "drag") && ev.touches.length === 1) {
     const t = ev.touches[0];
-    const dx = (t.clientX - gesture.lastX) * sensitivity * 2.2;
-    const dy = (t.clientY - gesture.lastY) * sensitivity * 2.2;
+    const zoom = Math.max(userZoom, 0.0001);
+    const dx = ((t.clientX - gesture.lastX) * sensitivity * 2.2) / zoom;
+    const dy = ((t.clientY - gesture.lastY) * sensitivity * 2.2) / zoom;
     if (Math.hypot(dx, dy) > 1.2) gesture.moved = true;
     gesture.lastX = t.clientX;
     gesture.lastY = t.clientY;
@@ -594,16 +658,6 @@ function moveGesture(ev) {
     cursor.y = Math.max(0, Math.min(maxY, cursor.y + dy));
     placeCursor(cursor.x, cursor.y);
     sendMouse(cursor.x, cursor.y, dragLock ? 1 : buttonMask);
-  } else if (mode === "trackpad" && gesture.kind === "scroll" && ev.touches.length === 2) {
-    const y = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
-    const dy = gesture.lastY - y;
-    gesture.lastY = y;
-    if (Math.abs(dy) > 4) {
-      gesture.moved = true;
-      const mask = dy > 0 ? 8 : 16;
-      sendMouse(cursor.x, cursor.y, mask);
-      sendMouse(cursor.x, cursor.y, 0);
-    }
   }
 }
 
@@ -622,15 +676,11 @@ function endGesture(ev) {
   }
   if (mode === "trackpad" && gesture.kind === "glide" && !gesture.moved && ev.touches.length === 0 && activeTouches.size <= 1) {
     const now = Date.now();
-    if (ev.changedTouches.length === 1 && activeTouches.size === 0) {
+    if (ev.changedTouches.length === 1 && activeTouches.size <= 1) {
       sendMouse(cursor.x, cursor.y, 1);
       setTimeout(() => sendMouse(cursor.x, cursor.y, 0), 30);
       lastTap = now;
     }
-  }
-  if (mode === "trackpad" && ev.changedTouches.length >= 1 && activeTouches.size === 0 && gesture.kind === "scroll" && !gesture.moved) {
-    sendMouse(cursor.x, cursor.y, 4);
-    setTimeout(() => sendMouse(cursor.x, cursor.y, 0), 30);
   }
   if (mode === "trackpad" && gesture.kind === "drag" && dragLock && gesture.moved === false) {
     dragLock = false;
@@ -663,16 +713,46 @@ window.DC = {
   },
   setScale(next) {
     scaleMode = next;
-    userZoom = 1;
-    panX = 0;
-    panY = 0;
     refit();
   },
   resetZoom() {
-    userZoom = 1;
-    panX = 0;
-    panY = 0;
     refit();
+  },
+  applyViewport(zoom, nextPanX, nextPanY) {
+    viewportManaged = true;
+    userZoom = Number(zoom) || 1;
+    panX = Number(nextPanX) || 0;
+    panY = Number(nextPanY) || 0;
+    applyTransform();
+    if (demo) drawDemo();
+    if (mode === "trackpad") placeCursor(cursor.x, cursor.y);
+  },
+  setScrollMode(enabled) {
+    scrollMode = !!enabled;
+  },
+  scrollWheel(up) {
+    scrollWheel(!!up);
+  },
+  nativeTouch(phase, x, y) {
+    const touch = { clientX: Number(x) || 0, clientY: Number(y) || 0, identifier: 1 };
+    if (phase === "began") {
+      activeTouches.set(1, { x: touch.clientX, y: touch.clientY, startX: touch.clientX, startY: touch.clientY });
+      beginGesture({ touches: [touch], changedTouches: [touch] });
+    } else if (phase === "moved") {
+      const prev = activeTouches.get(1) || { startX: touch.clientX, startY: touch.clientY };
+      activeTouches.set(1, { x: touch.clientX, y: touch.clientY, startX: prev.startX, startY: prev.startY });
+      moveGesture({ touches: [touch], changedTouches: [touch] });
+    } else if (phase === "ended") {
+      endGesture({ touches: [], changedTouches: [touch] });
+      activeTouches.delete(1);
+    } else if (phase === "cancel") {
+      if (gesture && gesture.timer) clearTimeout(gesture.timer);
+      buttonMask = dragLock ? 1 : 0;
+      pointerDown = false;
+      sendMouse(cursor.x, cursor.y, buttonMask);
+      activeTouches.clear();
+      gesture = null;
+    }
   },
   setSensitivity(value) { sensitivity = Number(value) || 1; },
   refit,

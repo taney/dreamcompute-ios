@@ -18,6 +18,7 @@ struct ConsoleView: View {
     @State private var sticky: Set<StickyModifier> = []
     @State private var showFunctionKeys = false
     @State private var isKeyboardActive = false
+    @State private var scrollMode = false
     @State private var controller = ConsoleController()
     @State private var viewport = CGSize.zero
     @State private var keyboardOverlap: CGFloat = 0
@@ -72,6 +73,12 @@ struct ConsoleView: View {
         .onChange(of: viewport) { _, _ in
             scheduleRefit()
         }
+        .onChange(of: keyboardOverlap) { _, _ in
+            scheduleRefit()
+        }
+        .onChange(of: scrollMode) { _, enabled in
+            controller.setScrollMode(enabled)
+        }
         .onChange(of: pointer) { _, newValue in
             controller.setMode(newValue.rawValue)
             model.settings.pointerMode = newValue
@@ -92,6 +99,8 @@ struct ConsoleView: View {
             controller.setScale(scale.rawValue)
             controller.setSensitivity(model.settings.trackpadSensitivity)
             controller.useFallback = useRawHorizon
+            controller.setScrollMode(scrollMode)
+            scheduleRefit()
         }
         .onChange(of: useRawHorizon) { _, fallback in
             controller.useFallback = fallback
@@ -216,7 +225,10 @@ struct ConsoleView: View {
                     ForEach(VNCScaleMode.allCases) { mode in
                         Button(mode == .native ? "1:1" : mode.title) { scale = mode }
                     }
-                    Button("Reset Zoom") { controller.resetZoom() }
+                    Button("Reset Zoom") {
+                        scale = .fit
+                        controller.resetZoom()
+                    }
                 }
                 if model.consoleSession?.originalURL != nil {
                     Button(useRawHorizon ? "Bundled Console" : "Web Fallback") {
@@ -287,6 +299,21 @@ struct ConsoleView: View {
                 compactKey("Tab") { send("Tab") }
                 stickyCompact(.ctrl, title: "Ctrl")
                 stickyCompact(.alt, title: "Alt")
+                stickyCompact(.shift, title: "⇧")
+                Button {
+                    scrollMode.toggle()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.arrow.down")
+                        Text("Scroll")
+                    }
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(scrollMode ? Color.orange : Color.white.opacity(0.18))
+                .accessibilityLabel("Scroll")
                 compactKey("↑") { send("Up") }
                 compactKey("↓") { send("Down") }
                 compactKey("←") { send("Left") }
@@ -302,6 +329,8 @@ struct ConsoleView: View {
                 compactKey("End") { send("End") }
                 compactKey("PgUp") { send("Page_Up") }
                 compactKey("PgDn") { send("Page_Down") }
+                compactKey("⇧PgUp") { sendShifted("Page_Up") }
+                compactKey("⇧PgDn") { sendShifted("Page_Down") }
                 compactKey("F1–12") { showFunctionKeys = true }
             }
             .padding(.horizontal, 6)
@@ -329,7 +358,7 @@ struct ConsoleView: View {
         }
         .buttonStyle(.borderedProminent)
         .tint(highlighted ? Color.orange : Color.white.opacity(0.18))
-        .accessibilityLabel("Keyboard")
+        .accessibilityLabel(system == "keyboard" ? "Keyboard" : "Scroll")
     }
 
     private func stickyCompact(_ modifier: StickyModifier, title: String) -> some View {
@@ -423,6 +452,19 @@ struct ConsoleView: View {
         releaseStickiesIfNeeded()
     }
 
+    private func sendShifted(_ name: String) {
+        let alreadyShifted = sticky.contains(.shift)
+        if !alreadyShifted {
+            controller.sendNamedKey("Shift_L", down: true)
+        }
+        controller.sendNamedKey(name, down: true)
+        controller.sendNamedKey(name, down: false)
+        if !alreadyShifted {
+            controller.sendNamedKey("Shift_L", down: false)
+        }
+        releaseStickiesIfNeeded()
+    }
+
     private func releaseStickiesIfNeeded() {
         for modifier in sticky {
             controller.sendNamedKey(modifier.keyName, down: false)
@@ -435,8 +477,21 @@ struct ConsoleView: View {
         refitTask = Task {
             try? await Task.sleep(nanoseconds: 150_000_000)
             guard !Task.isCancelled else { return }
+            controller.updateViewportLayout(size: viewport, insets: consoleInsets)
             controller.refit()
         }
+    }
+
+    private var consoleInsets: ConsoleViewportInsets {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let safe = scenes.flatMap(\.windows).first(where: \.isKeyWindow)?.safeAreaInsets ?? .zero
+        let keyboardVisible = keyboardOverlap > 0
+        return ConsoleViewportInsets(
+            top: safe.top + 46,
+            leading: 0,
+            bottom: (keyboardVisible ? keyboardOverlap : safe.bottom) + 56,
+            trailing: 0
+        )
     }
 
     private func hideKeyboard() {
@@ -445,12 +500,13 @@ struct ConsoleView: View {
 }
 
 enum StickyModifier: Hashable {
-    case ctrl, alt, `super`
+    case ctrl, alt, shift, `super`
 
     var keyName: String {
         switch self {
         case .ctrl: return "Control_L"
         case .alt: return "Alt_L"
+        case .shift: return "Shift_L"
         case .super: return "Super_L"
         }
     }
@@ -465,12 +521,32 @@ final class ConsoleController: ObservableObject {
     var onClipboard: ((String) -> Void)?
     private var pendingStrokes: [RFBKeyStroke] = []
     private var sendingKeys = false
+    let viewportDriver = ConsoleViewportDriver()
 
     func setMode(_ mode: String) { eval("window.DC && window.DC.setMode('\(mode)')") }
-    func setScale(_ mode: String) { eval("window.DC && window.DC.setScale('\(mode)')") }
-    func resetZoom() { eval("window.DC && window.DC.resetZoom()") }
+    func setScale(_ mode: String) {
+        eval("window.DC && window.DC.setScale('\(mode)')")
+        viewportDriver.setScaleMode(mode)
+    }
+    func resetZoom() {
+        viewportDriver.resetToFit()
+        eval("window.DC && window.DC.resetZoom()")
+    }
     func setSensitivity(_ value: Double) { eval("window.DC && window.DC.setSensitivity(\(value))") }
-    func refit() { eval("window.DC && window.DC.refit()") }
+    func refit() {
+        viewportDriver.apply()
+        eval("window.DC && window.DC.refit()")
+    }
+    func setScrollMode(_ enabled: Bool) {
+        viewportDriver.setScrollMode(enabled)
+        eval("window.DC && window.DC.setScrollMode(\(enabled ? "true" : "false"))")
+    }
+    func updateViewportLayout(size: CGSize, insets: ConsoleViewportInsets) {
+        viewportDriver.updateView(size: size, insets: insets)
+    }
+    func scrollWheel(up: Bool) {
+        eval("window.DC && window.DC.scrollWheel(\(up ? "true" : "false"))")
+    }
     func pasteClipboard(_ text: String) {
         insertTypedText(text)
     }
@@ -604,7 +680,7 @@ struct ConsoleWebView: UIViewRepresentable {
         )
     }
 
-    func makeUIView(context: Context) -> WKWebView {
+    func makeUIView(context: Context) -> ConsoleTouchSurface {
         let config = WKWebViewConfiguration()
         config.defaultWebpagePreferences.allowsContentJavaScript = true
         let handler = ConsoleSchemeHandler()
@@ -618,13 +694,17 @@ struct ConsoleWebView: UIViewRepresentable {
         webView.scrollView.isScrollEnabled = false
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
+        let surface = ConsoleTouchSurface(webView: webView)
         controller.webView = webView
+        context.coordinator.attachViewport(to: surface)
         context.coordinator.load(url, cookieURL: cookieURL, in: webView)
-        return webView
+        return surface
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {
+    func updateUIView(_ surface: ConsoleTouchSurface, context: Context) {
+        let webView = surface.webView
         controller.webView = webView
+        context.coordinator.attachViewport(to: surface)
         context.coordinator.websocketURL = websocketURL
         context.coordinator.consoleURL = consoleURL
         context.coordinator.token = token
@@ -633,7 +713,7 @@ struct ConsoleWebView: UIViewRepresentable {
         }
     }
 
-    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ uiView: ConsoleTouchSurface, coordinator: Coordinator) {
         coordinator.socket.disconnect()
     }
 
@@ -654,6 +734,14 @@ struct ConsoleWebView: UIViewRepresentable {
             super.init()
             socket.delegate = self
             controller.socketSession = socket
+            controller.viewportDriver.onScroll = { [weak controller] up in
+                controller?.scrollWheel(up: up)
+            }
+        }
+
+        func attachViewport(to surface: ConsoleTouchSurface) {
+            controller.viewportDriver.attach(to: surface.overlay, webView: surface.webView)
+            controller.viewportDriver.updateView(size: surface.bounds.size, insets: controller.viewportDriver.viewport.insets)
         }
 
         func load(_ url: URL, cookieURL: URL?, in webView: WKWebView) {
@@ -679,6 +767,10 @@ struct ConsoleWebView: UIViewRepresentable {
                     self.controller.onStatus?(body["text"] as? String ?? "")
                 case "clipboard":
                     self.controller.onClipboard?(body["text"] as? String ?? "")
+                case "framebuffer":
+                    let width = CGFloat((body["width"] as? NSNumber)?.doubleValue ?? 0)
+                    let height = CGFloat((body["height"] as? NSNumber)?.doubleValue ?? 0)
+                    self.controller.viewportDriver.updateFramebuffer(width: width, height: height)
                 case "connected":
                     self.controller.onStatus?("Connected")
                 case "disconnected":
