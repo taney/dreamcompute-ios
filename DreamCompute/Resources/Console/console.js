@@ -139,6 +139,7 @@ const KEYS = {
   Control_L: 0xffe3,
   Alt_L: 0xffe9,
   Super_L: 0xffeb,
+  Shift_L: 0xffe1,
   F1: 0xffbe, F2: 0xffbf, F3: 0xffc0, F4: 0xffc1,
   F5: 0xffc2, F6: 0xffc3, F7: 0xffc4, F8: 0xffc5,
   F9: 0xffc6, F10: 0xffc7, F11: 0xffc8, F12: 0xffc9
@@ -161,18 +162,63 @@ function sendKeysym(keysym, code, down) {
   else rfb.sendKey(keysym, code, down);
 }
 
+function normalizeTypedText(text) {
+  return String(text || "")
+    .replace(/[\u2018\u2019\u201A\u2032]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u2033]/g, "\"")
+    .replace(/[\u2013\u2014\u2212]/g, "-");
+}
+
+function isShiftedCharacter(ch) {
+  return "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}|:\"<>?~".indexOf(ch) !== -1;
+}
+
+function pause(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+let typedKeyChain = Promise.resolve();
+
+function enqueueTypedKeys(sendEvents) {
+  typedKeyChain = typedKeyChain.then(async () => {
+    await sendEvents();
+  }).catch(() => {});
+  return typedKeyChain;
+}
+
+async function sendPacedKeysym(keysym, code, down) {
+  sendKeysym(keysym, code, down);
+  await pause(12);
+}
+
 function typeText(text) {
-  for (const ch of text) {
-    if (ch === "\n" || ch === "\r") {
-      sendKeysym(KEYS.Return, "Enter", true);
-      sendKeysym(KEYS.Return, "Enter", false);
-      continue;
+  const normalized = normalizeTypedText(text);
+  return enqueueTypedKeys(async () => {
+    for (const ch of normalized) {
+      if (ch === "\n" || ch === "\r") {
+        await sendPacedKeysym(KEYS.Return, "Enter", true);
+        await sendPacedKeysym(KEYS.Return, "Enter", false);
+        continue;
+      }
+      if (ch === "\t") {
+        await sendPacedKeysym(KEYS.Tab, "Tab", true);
+        await sendPacedKeysym(KEYS.Tab, "Tab", false);
+        continue;
+      }
+      const codePoint = ch.codePointAt(0);
+      if (codePoint < 0x20 || codePoint > 0x7e) continue;
+      const keysym = codePoint;
+      if (isShiftedCharacter(ch)) {
+        await sendPacedKeysym(KEYS.Shift_L, "ShiftLeft", true);
+        await sendPacedKeysym(keysym, undefined, true);
+        await sendPacedKeysym(keysym, undefined, false);
+        await sendPacedKeysym(KEYS.Shift_L, "ShiftLeft", false);
+      } else {
+        await sendPacedKeysym(keysym, undefined, true);
+        await sendPacedKeysym(keysym, undefined, false);
+      }
     }
-    const codePoint = ch.codePointAt(0);
-    const keysym = codePoint < 0x20 ? codePoint + 0xff00 : codePoint;
-    sendKeysym(keysym, undefined, true);
-    sendKeysym(keysym, undefined, false);
-  }
+  });
 }
 
 let nativeChannel = null;

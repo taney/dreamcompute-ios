@@ -462,4 +462,102 @@ final class ConsoleKeyboardInputTests: XCTestCase {
     func testDeleteBackwardMapsToBackSpace() {
         XCTAssertEqual(ConsoleKeyboardInput.deleteAction(), .namedKey("BackSpace"))
     }
+
+    func testTabAndSmartQuoteNormalization() {
+        XCTAssertEqual(
+            ConsoleKeyboardInput.actions(forInsert: "a\tb"),
+            [.text("a"), .namedKey("Tab"), .text("b")]
+        )
+        XCTAssertEqual(ConsoleKeyboardInput.normalize("‘A’ “B” –C—"), "'A' \"B\" -C-")
+    }
+}
+
+final class RFBKeyEventTests: XCTestCase {
+    func testLowercaseUsesExactASCIIKeysymWithoutShift() {
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "a")),
+            [
+                Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x61])
+            ]
+        )
+    }
+
+    func testUppercaseLettersWrapShiftL() {
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "A")),
+            [
+                Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]),
+                Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x41]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1])
+            ]
+        )
+        for scalar in UnicodeScalar("A").value...UnicodeScalar("Z").value {
+            let character = Character(UnicodeScalar(scalar)!)
+            let packets = RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: character))
+            XCTAssertEqual(packets.count, 4, "Expected Shift_L framing for \(character)")
+            XCTAssertEqual(packets[0], Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]))
+            XCTAssertEqual(packets[1], Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, UInt8(scalar)]))
+            XCTAssertEqual(packets[2], Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, UInt8(scalar)]))
+            XCTAssertEqual(packets[3], Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]))
+        }
+    }
+
+    func testShiftedSymbolsWrapShiftL() {
+        let symbols = Array("!@#$%^&*()_+{}|:\"<>?~")
+        for character in symbols {
+            let keysym = UInt8(character.unicodeScalars.first!.value)
+            XCTAssertEqual(
+                RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: character)),
+                [
+                    Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]),
+                    Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, keysym]),
+                    Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, keysym]),
+                    Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1])
+                ],
+                "Shifted symbol \(character) must toggle Shift_L around keysym \(keysym)"
+            )
+        }
+    }
+
+    func testUnshiftedSymbolsUseExactKeysyms() {
+        for character in Array("-=[]\\;',./`0123456789 ") {
+            let keysym = UInt8(character.unicodeScalars.first!.value)
+            XCTAssertEqual(
+                RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: character)),
+                [
+                    Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, keysym]),
+                    Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, keysym])
+                ]
+            )
+        }
+    }
+
+    func testReturnTabAndBackspaceKeysyms() {
+        XCTAssertEqual(RFBKeyEvent.strokes(forText: "\n"), RFBKeyEvent.tap(0xFF0D))
+        XCTAssertEqual(RFBKeyEvent.strokes(forText: "\r"), RFBKeyEvent.tap(0xFF0D))
+        XCTAssertEqual(RFBKeyEvent.strokes(forText: "\t"), RFBKeyEvent.tap(0xFF09))
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: RFBKeyEvent.tap(RFBKeyEvent.backspace)),
+            [
+                Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x08]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x08])
+            ]
+        )
+    }
+
+    func testSmartQuotesNormalizeBeforeKeyEvents() {
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "‘x’")),
+            RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "'x'"))
+        )
+        let quote = RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: "\""))
+        let letter = RFBKeyEvent.packets(for: RFBKeyEvent.strokes(for: "A"))
+        let expectedQuoteA = quote + letter + quote
+        XCTAssertEqual(RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "“A”")), expectedQuoteA)
+        XCTAssertEqual(quote.first, Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]))
+        XCTAssertEqual(quote.last, Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]))
+        XCTAssertEqual(RFBKeyEvent.paceNanoseconds, 12_000_000)
+    }
 }

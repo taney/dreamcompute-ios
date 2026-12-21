@@ -30,42 +30,39 @@ struct ConsoleView: View {
     }
 
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .bottom) {
-                consoleSurface
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .ignoresSafeArea()
+        ZStack {
+            consoleSurface
+                .ignoresSafeArea()
 
-                ConsoleKeyboardResponder(
-                    isActive: isKeyboardActive,
-                    onInsert: { controller.insertTypedText($0) },
-                    onDelete: { controller.deleteBackward() },
-                    onDismiss: { isKeyboardActive = false }
-                )
-                .frame(width: 1, height: 1)
-                .opacity(0.01)
-                .allowsHitTesting(false)
-
-                VStack(spacing: 8) {
-                    topHUD
-                    Spacer()
-                    if showClipboard {
-                        clipboardPanel
-                    }
-                    if showKeyboardBar {
-                        keyboardBar
-                    }
-                }
-                .padding(.horizontal, 12)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
-                .safeAreaPadding(.top)
-                .safeAreaPadding(.bottom)
-                .padding(.bottom, keyboardOverlap)
-                .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
-            }
+            ConsoleKeyboardResponder(
+                isActive: isKeyboardActive,
+                onInsert: { controller.insertTypedText($0) },
+                onDelete: { controller.deleteBackward() },
+                onDismiss: { isKeyboardActive = false }
+            )
+            .frame(width: 1, height: 1)
+            .opacity(0.01)
+            .allowsHitTesting(false)
         }
-        .ignoresSafeArea()
+        .safeAreaInset(edge: .top, spacing: 0) {
+            topHUD
+                .padding(.horizontal, 10)
+                .padding(.top, 4)
+                .padding(.bottom, 4)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: 6) {
+                if showClipboard {
+                    clipboardPanel
+                }
+                if showKeyboardBar {
+                    keyboardBar
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 4)
+            .padding(.bottom, 4)
+        }
         .background(Color(red: 0.04, green: 0.07, blue: 0.12))
         .statusBarHidden(false)
         .sheet(isPresented: $showFunctionKeys) {
@@ -161,60 +158,85 @@ struct ConsoleView: View {
         return components.url ?? URL(string: "dcconsole://app/console.html?demo=1")!
     }
 
+    private var keyboardVisible: Bool { isKeyboardActive || keyboardOverlap > 0 }
+
     private var topHUD: some View {
-        VStack(spacing: 8) {
-            HStack(spacing: 8) {
+        HStack(spacing: 8) {
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "chevron.backward")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 32, height: 28)
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+
+            HStack(spacing: 6) {
+                Text(server.name)
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .layoutPriority(1)
+                Text(status)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.75))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(.white)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !keyboardVisible && !useRawHorizon {
                 Button {
-                    dismiss()
+                    pointer = pointer == .touch ? .trackpad : .touch
                 } label: {
-                    Image(systemName: "chevron.backward")
-                        .font(.headline)
-                        .frame(width: 36, height: 32)
+                    Image(systemName: pointer == .trackpad ? "cursorarrow.motionlines" : "hand.tap")
+                        .font(.caption.weight(.semibold))
+                        .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.bordered)
                 .tint(.white)
+                .accessibilityLabel(pointer == .trackpad ? "Trackpad" : "Touch")
 
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(server.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(status).font(.caption2).lineLimit(3)
+                Button {
+                    scale = scale == .native ? .fit : .native
+                } label: {
+                    Text(scale == .native ? "1:1" : "Fit")
+                        .font(.caption2.weight(.semibold))
+                        .frame(minWidth: 28, minHeight: 28)
                 }
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .buttonStyle(.bordered)
+                .tint(.white)
+            }
 
+            Menu {
+                if !useRawHorizon {
+                    Button(pointer == .touch ? "Trackpad" : "Touch") {
+                        pointer = pointer == .touch ? .trackpad : .touch
+                    }
+                    ForEach(VNCScaleMode.allCases) { mode in
+                        Button(mode == .native ? "1:1" : mode.title) { scale = mode }
+                    }
+                    Button("Reset Zoom") { controller.resetZoom() }
+                }
                 if model.consoleSession?.originalURL != nil {
-                    Button(useRawHorizon ? "Bundled" : "Web Fallback") {
+                    Button(useRawHorizon ? "Bundled Console" : "Web Fallback") {
                         useRawHorizon.toggle()
                         status = useRawHorizon ? "Web Fallback" : "Starting console…"
                     }
-                    .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .tint(.white)
                 }
-
-                Menu {
-                    ForEach(VNCScaleMode.allCases) { mode in
-                        Button(mode.title) { scale = mode }
-                    }
-                    Button("Reset Zoom") { controller.resetZoom() }
-                } label: {
-                    Text(scale.title)
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.bordered)
-                .tint(.white)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(width: 32, height: 28)
             }
-            if !useRawHorizon {
-                HStack(spacing: 8) {
-                    modeButton(.touch, title: "Touch")
-                    modeButton(.trackpad, title: "Trackpad")
-                }
-            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .accessibilityLabel("More")
         }
-        .padding(8)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity)
-        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var clipboardPanel: some View {
@@ -256,43 +278,77 @@ struct ConsoleView: View {
     }
 
     private var keyboardBar: some View {
-        VStack(spacing: 6) {
+        ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                barButton("keyboard", system: true, highlighted: isKeyboardActive) {
+                compactKey(system: "keyboard", highlighted: isKeyboardActive) {
                     isKeyboardActive.toggle()
                 }
-                barButton("Esc") { send("Escape") }
-                barButton("Tab") { send("Tab") }
-                stickyButton(.ctrl, title: "Ctrl")
-                stickyButton(.alt, title: "Alt")
-                stickyButton(.super, title: "Super")
-            }
-            HStack(spacing: 6) {
-                barButton("←") { send("Left") }
-                barButton("↑") { send("Up") }
-                barButton("↓") { send("Down") }
-                barButton("→") { send("Right") }
-                barButton("Paste") { showClipboard.toggle() }
-                barButton("Type") {
+                compactKey("Esc") { send("Escape") }
+                compactKey("Tab") { send("Tab") }
+                stickyCompact(.ctrl, title: "Ctrl")
+                stickyCompact(.alt, title: "Alt")
+                compactKey("↑") { send("Up") }
+                compactKey("↓") { send("Down") }
+                compactKey("←") { send("Left") }
+                compactKey("→") { send("Right") }
+                compactKey("Paste") { showClipboard.toggle() }
+                compactKey("Type") {
                     let text = clipboardText.isEmpty ? (UIPasteboard.general.string ?? "") : clipboardText
                     controller.typeClipboard(text)
                 }
-                barButton("CAD") { controller.ctrlAltDel() }
+                compactKey("CAD") { controller.ctrlAltDel() }
+                stickyCompact(.super, title: "Super")
+                compactKey("Home") { send("Home") }
+                compactKey("End") { send("End") }
+                compactKey("PgUp") { send("Page_Up") }
+                compactKey("PgDn") { send("Page_Down") }
+                compactKey("F1–12") { showFunctionKeys = true }
             }
-            HStack(spacing: 6) {
-                barButton("Home") { send("Home") }
-                barButton("End") { send("End") }
-                barButton("PgUp") { send("Page_Up") }
-                barButton("PgDn") { send("Page_Down") }
-                barButton("F1–12") { showFunctionKeys = true }
-                barButton("1:1") { controller.resetZoom() }
-            }
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 6)
         }
-        .padding(.vertical, 8)
-        .padding(.horizontal, 8)
-        .frame(maxWidth: .infinity)
-        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .frame(height: 40)
+        .background(.black.opacity(0.78), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func compactKey(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8)
+                .frame(minWidth: 32, minHeight: 32)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(Color.white.opacity(0.18))
+    }
+
+    private func compactKey(system: String, highlighted: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: system)
+                .font(.caption.weight(.semibold))
+                .frame(width: 32, height: 32)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(highlighted ? Color.orange : Color.white.opacity(0.18))
+        .accessibilityLabel("Keyboard")
+    }
+
+    private func stickyCompact(_ modifier: StickyModifier, title: String) -> some View {
+        Button {
+            if sticky.contains(modifier) {
+                sticky.remove(modifier)
+                controller.sendNamedKey(modifier.keyName, down: false)
+            } else {
+                sticky.insert(modifier)
+                controller.sendNamedKey(modifier.keyName, down: true)
+            }
+        } label: {
+            Text(title)
+                .font(.caption.weight(.bold))
+                .padding(.horizontal, 8)
+                .frame(minWidth: 32, minHeight: 32)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(sticky.contains(modifier) ? Color.orange : Color.white.opacity(0.15))
     }
 
     private func modeButton(_ mode: PointerMode, title: String) -> some View {
@@ -407,6 +463,8 @@ final class ConsoleController: ObservableObject {
     var useFallback = false
     var onStatus: ((String) -> Void)?
     var onClipboard: ((String) -> Void)?
+    private var pendingStrokes: [RFBKeyStroke] = []
+    private var sendingKeys = false
 
     func setMode(_ mode: String) { eval("window.DC && window.DC.setMode('\(mode)')") }
     func setScale(_ mode: String) { eval("window.DC && window.DC.setScale('\(mode)')") }
@@ -414,46 +472,70 @@ final class ConsoleController: ObservableObject {
     func setSensitivity(_ value: Double) { eval("window.DC && window.DC.setSensitivity(\(value))") }
     func refit() { eval("window.DC && window.DC.refit()") }
     func pasteClipboard(_ text: String) {
-        if useFallback {
-            insertTypedText(text)
-        } else {
-            eval("window.DC && window.DC.pasteClipboard(\(jsString(text)))")
-        }
+        insertTypedText(text)
     }
     func typeClipboard(_ text: String) { insertTypedText(text) }
     func requestRemoteClipboard() { eval("window.DC && window.DC.requestRemoteClipboard()") }
-    func ctrlAltDel() { eval("window.DC && window.DC.ctrlAltDel()") }
+    func ctrlAltDel() {
+        if canSendNativeKeys {
+            enqueue(RFBKeyEvent.strokes(forNamedKey: "Control_L", down: true))
+            enqueue(RFBKeyEvent.strokes(forNamedKey: "Alt_L", down: true))
+            enqueue(RFBKeyEvent.tap(0xFFFF))
+            enqueue(RFBKeyEvent.strokes(forNamedKey: "Alt_L", down: false))
+            enqueue(RFBKeyEvent.strokes(forNamedKey: "Control_L", down: false))
+        } else {
+            eval("window.DC && window.DC.ctrlAltDel()")
+        }
+    }
     func sendNamedKey(_ name: String, down: Bool) {
         if useFallback {
             if down { injectFallbackKey(name) }
+            return
+        }
+        if canSendNativeKeys {
+            enqueue(RFBKeyEvent.strokes(forNamedKey: name, down: down))
             return
         }
         eval("window.DC && window.DC.sendNamedKey('\(name)', \(down ? "true" : "false"))")
     }
 
     func insertTypedText(_ text: String) {
-        for action in ConsoleKeyboardInput.actions(forInsert: text) {
-            switch action {
-            case .text(let value):
-                if useFallback {
-                    injectFallbackText(value)
-                } else {
-                    eval("window.DC && window.DC.typeClipboard(\(jsString(value)))")
-                }
-            case .namedKey(let name):
-                sendNamedKey(name, down: true)
-                sendNamedKey(name, down: false)
-            }
+        let normalized = ConsoleKeyboardInput.normalize(text)
+        if useFallback {
+            injectFallbackText(normalized)
+            return
         }
+        if canSendNativeKeys {
+            enqueue(RFBKeyEvent.strokes(forText: normalized))
+            return
+        }
+        eval("window.DC && window.DC.typeClipboard(\(jsString(normalized)))")
     }
 
     func deleteBackward() {
-        switch ConsoleKeyboardInput.deleteAction() {
-        case .namedKey(let name):
-            sendNamedKey(name, down: true)
-            sendNamedKey(name, down: false)
-        case .text:
-            break
+        sendNamedKey("BackSpace", down: true)
+        sendNamedKey("BackSpace", down: false)
+    }
+
+    private var canSendNativeKeys: Bool {
+        !useFallback && socketSession?.isOpen == true
+    }
+
+    private func enqueue(_ strokes: [RFBKeyStroke]) {
+        pendingStrokes.append(contentsOf: strokes)
+        drainKeyQueue()
+    }
+
+    private func drainKeyQueue() {
+        guard !sendingKeys else { return }
+        sendingKeys = true
+        Task { @MainActor in
+            while !pendingStrokes.isEmpty {
+                let stroke = pendingStrokes.removeFirst()
+                socketSession?.send(RFBKeyEvent.packet(keysym: stroke.keysym, down: stroke.down))
+                try? await Task.sleep(nanoseconds: RFBKeyEvent.paceNanoseconds)
+            }
+            sendingKeys = false
         }
     }
 
@@ -792,9 +874,12 @@ final class KeyboardCaptureView: UIView, UIKeyInput {
     var autocorrectionType: UITextAutocorrectionType = .no
     var autocapitalizationType: UITextAutocapitalizationType = .none
     var spellCheckingType: UITextSpellCheckingType = .no
+    var smartQuotesType: UITextSmartQuotesType = .no
+    var smartDashesType: UITextSmartDashesType = .no
+    var smartInsertDeleteType: UITextSmartInsertDeleteType = .no
 
     func insertText(_ text: String) {
-        coordinator?.onInsert(text)
+        coordinator?.onInsert(RFBKeyEvent.normalize(text))
     }
 
     func deleteBackward() {

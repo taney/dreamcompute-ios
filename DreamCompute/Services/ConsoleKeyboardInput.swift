@@ -6,6 +6,10 @@ enum ConsoleKeyboardAction: Equatable {
 }
 
 enum ConsoleKeyboardInput {
+    static func normalize(_ text: String) -> String {
+        RFBKeyEvent.normalize(text)
+    }
+
     static func actions(forInsert text: String) -> [ConsoleKeyboardAction] {
         var actions: [ConsoleKeyboardAction] = []
         var buffer = ""
@@ -17,10 +21,13 @@ enum ConsoleKeyboardInput {
             }
         }
 
-        for character in text {
+        for character in normalize(text) {
             if character == "\n" || character == "\r" {
                 flush()
                 actions.append(.namedKey("Return"))
+            } else if character == "\t" {
+                flush()
+                actions.append(.namedKey("Tab"))
             } else {
                 buffer.append(character)
             }

@@ -58,6 +58,8 @@ final class ConsoleWebSocketSession: NSObject, URLSessionWebSocketDelegate {
     private var generation = 0
     private var opened = false
 
+    var isOpen: Bool { opened && task?.state == .running }
+
     func connect(websocketURL: URL, consoleURL: URL, token: String?) {
         disconnect(code: 1000, reason: "replaced")
         generation += 1

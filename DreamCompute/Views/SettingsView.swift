@@ -70,9 +70,15 @@ struct SettingsView: View {
                     }
                 }
 
-                Section {
-                    LabeledContent("Version", value: "1.0.3 (4)")
-                    LabeledContent("Bundle", value: "co.taney.dreamcompute")
+                Section("About") {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("DreamCompute")
+                            .font(.headline)
+                        Text("Version \(AppVersion.display)")
+                            .font(.title3.weight(.semibold))
+                    }
+                    .padding(.vertical, 4)
+                    LabeledContent("Bundle", value: Bundle.main.bundleIdentifier ?? "co.taney.dreamcompute")
                 }
             }
             .navigationTitle("Settings")
