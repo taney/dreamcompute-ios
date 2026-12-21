@@ -21,6 +21,9 @@ final class AppModel: ObservableObject {
     @Published var password = ""
     @Published var endpoint = AuthEndpoint.default
     @Published var showAdvanced = false
+    @Published var highlightProjectFields = false
+    @Published var showOpenRCImport = false
+    @Published var openRCText = ""
     @Published var projects: [OpenStackProject] = []
     @Published var selectedProject: OpenStackProject?
     @Published var needsProjectPick = false
@@ -81,6 +84,7 @@ final class AppModel: ObservableObject {
         endpoint.domain = stored.domain
         endpoint.projectName = stored.projectName
         endpoint.projectID = stored.projectID
+        endpoint.projectDomain = stored.projectDomain
         password = stored.password
         Task { await signIn(usingStored: stored) }
     }
@@ -163,7 +167,8 @@ final class AppModel: ObservableObject {
             keystoneURL: endpoint.keystoneURL.trimmingCharacters(in: .whitespacesAndNewlines),
             domain: endpoint.domain.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? AuthEndpoint.defaultDomain : endpoint.domain,
             projectName: endpoint.projectName.trimmingCharacters(in: .whitespacesAndNewlines),
-            projectID: endpoint.projectID.trimmingCharacters(in: .whitespacesAndNewlines)
+            projectID: endpoint.projectID.trimmingCharacters(in: .whitespacesAndNewlines),
+            projectDomain: endpoint.projectDomain.trimmingCharacters(in: .whitespacesAndNewlines)
         )
 
         guard !credentials.username.isEmpty, !credentials.password.isEmpty else {
@@ -175,15 +180,60 @@ final class AppModel: ObservableObject {
             let result = try await client.authenticate(credentials: credentials)
             projects = result.projects
             unscopedToken = result.unscopedToken
+            highlightProjectFields = false
             if let session = result.session {
                 try await completeSignIn(session)
             } else {
                 needsProjectPick = true
                 isSignedIn = false
             }
+        } catch OpenStackClientError.projectScopeRequired {
+            showAdvanced = true
+            highlightProjectFields = true
+            errorMessage = OpenStackClientError.projectScopeRequired.errorDescription
         } catch {
             errorMessage = error.localizedDescription
         }
+    }
+
+    func importOpenRCFromClipboard() {
+        let pasted = UIPasteboard.general.string ?? ""
+        openRCText = pasted
+        showOpenRCImport = true
+        if OpenRCParser.looksLikeOpenRC(pasted) {
+            applyOpenRC(pasted)
+        }
+    }
+
+    func applyOpenRC(_ text: String) {
+        let parsed = OpenRCParser.parse(text)
+        if let authURL = parsed.authURL, !authURL.isEmpty {
+            endpoint.keystoneURL = authURL
+        }
+        if let username = parsed.username, !username.isEmpty {
+            self.username = username
+        }
+        if let password = parsed.password, !password.isEmpty {
+            self.password = password
+        }
+        if let domain = parsed.userDomainName, !domain.isEmpty {
+            endpoint.domain = domain
+        }
+        if let projectDomain = parsed.projectDomainName, !projectDomain.isEmpty {
+            endpoint.projectDomain = projectDomain
+        }
+        if let projectName = parsed.projectName, !projectName.isEmpty {
+            endpoint.projectName = projectName
+        }
+        if let projectID = parsed.projectID, !projectID.isEmpty {
+            endpoint.projectID = projectID
+        }
+        if parsed.projectName != nil || parsed.projectID != nil || parsed.authURL != nil {
+            showAdvanced = true
+            highlightProjectFields = false
+            errorMessage = nil
+        }
+        showOpenRCImport = false
     }
 
     func chooseProject(_ project: OpenStackProject) {
@@ -197,7 +247,8 @@ final class AppModel: ObservableObject {
                 keystoneURL: endpoint.keystoneURL,
                 domain: endpoint.domain.isEmpty ? AuthEndpoint.defaultDomain : endpoint.domain,
                 projectName: project.name,
-                projectID: project.id
+                projectID: project.id,
+                projectDomain: endpoint.projectDomain
             )
             do {
                 let result = try await client.authenticate(credentials: credentials, preferredProjectID: project.id)

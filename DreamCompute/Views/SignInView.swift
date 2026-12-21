@@ -1,11 +1,12 @@
 import SwiftUI
+import UIKit
 
 struct SignInView: View {
     @EnvironmentObject private var model: AppModel
     @FocusState private var focused: Field?
 
     private enum Field {
-        case username, password, keystone, domain, projectName, projectID
+        case username, password, keystone, domain, projectDomain, projectName, projectID
     }
 
     var body: some View {
@@ -35,6 +36,9 @@ struct SignInView: View {
                     Spacer()
                     Button("Done") { focused = nil }
                 }
+            }
+            .sheet(isPresented: $model.showOpenRCImport) {
+                OpenRCImportSheet()
             }
         }
     }
@@ -95,8 +99,9 @@ struct SignInView: View {
                 }
                 .font(.caption)
                 labeledField("Domain", text: $model.endpoint.domain, field: .domain)
-                labeledField("Project Name (optional)", text: $model.endpoint.projectName, field: .projectName)
-                labeledField("Project ID (optional)", text: $model.endpoint.projectID, field: .projectID)
+                labeledField("Project Domain (optional)", text: $model.endpoint.projectDomain, field: .projectDomain)
+                labeledField("Project Name (optional)", text: $model.endpoint.projectName, field: .projectName, highlight: model.highlightProjectFields)
+                labeledField("Project ID (optional)", text: $model.endpoint.projectID, field: .projectID, highlight: model.highlightProjectFields)
             }
             .padding(.top, 10)
         } label: {
@@ -107,15 +112,24 @@ struct SignInView: View {
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
     }
 
-    private func labeledField(_ title: String, text: Binding<String>, field: Field) -> some View {
+    private func labeledField(_ title: String, text: Binding<String>, field: Field, highlight: Bool = false) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
                 .font(.caption)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(highlight ? Color.orange : Color.secondary)
             TextField(title, text: text)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
                 .focused($focused, equals: field)
+                .padding(highlight ? 8 : 0)
+                .background(
+                    highlight ? Color.orange.opacity(0.12) : Color.clear,
+                    in: RoundedRectangle(cornerRadius: 8, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .stroke(highlight ? Color.orange : Color.clear, lineWidth: 1)
+                )
         }
     }
 
@@ -136,6 +150,16 @@ struct SignInView: View {
             .disabled(model.isBusy)
 
             Button {
+                model.importOpenRCFromClipboard()
+            } label: {
+                Label("Paste openrc.sh", systemImage: "doc.on.clipboard")
+                    .fontWeight(.semibold)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+            .buttonStyle(.bordered)
+
+            Button {
                 model.startDemo()
             } label: {
                 Text("Try Demo Mode")
@@ -152,6 +176,50 @@ struct SignInView: View {
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderless)
+        }
+    }
+}
+
+struct OpenRCImportSheet: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @FocusState private var editorFocused: Bool
+
+    var body: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Paste the OpenStack RC file from Horizon → API Access → Download OpenStack RC File. DreamCompute fills the sign-in fields, including project name or ID.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $model.openRCText)
+                    .font(.system(.footnote, design: .monospaced))
+                    .focused($editorFocused)
+                    .scrollDismissesKeyboard(.interactively)
+                    .padding(8)
+                    .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                Button("Paste from Clipboard") {
+                    model.openRCText = UIPasteboard.general.string ?? model.openRCText
+                }
+                .buttonStyle(.bordered)
+            }
+            .padding()
+            .navigationTitle("Paste openrc.sh")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import") {
+                        model.applyOpenRC(model.openRCText)
+                    }
+                    .disabled(model.openRCText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                ToolbarItemGroup(placement: .keyboard) {
+                    Spacer()
+                    Button("Done") { editorFocused = false }
+                }
+            }
         }
     }
 }

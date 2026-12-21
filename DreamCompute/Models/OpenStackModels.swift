@@ -11,12 +11,14 @@ struct AuthEndpoint: Equatable {
     var domain: String
     var projectName: String
     var projectID: String
+    var projectDomain: String
 
     static let `default` = AuthEndpoint(
         keystoneURL: AuthEndpoint.defaultKeystone,
         domain: AuthEndpoint.defaultDomain,
         projectName: "",
-        projectID: ""
+        projectID: "",
+        projectDomain: ""
     )
 }
 
@@ -27,6 +29,36 @@ struct StoredCredentials: Codable, Equatable {
     var domain: String
     var projectName: String
     var projectID: String
+    var projectDomain: String
+
+    init(
+        username: String,
+        password: String,
+        keystoneURL: String,
+        domain: String,
+        projectName: String,
+        projectID: String,
+        projectDomain: String = ""
+    ) {
+        self.username = username
+        self.password = password
+        self.keystoneURL = keystoneURL
+        self.domain = domain
+        self.projectName = projectName
+        self.projectID = projectID
+        self.projectDomain = projectDomain
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        username = try container.decode(String.self, forKey: .username)
+        password = try container.decode(String.self, forKey: .password)
+        keystoneURL = try container.decode(String.self, forKey: .keystoneURL)
+        domain = try container.decode(String.self, forKey: .domain)
+        projectName = try container.decode(String.self, forKey: .projectName)
+        projectID = try container.decode(String.self, forKey: .projectID)
+        projectDomain = try container.decodeIfPresent(String.self, forKey: .projectDomain) ?? ""
+    }
 }
 
 struct OpenStackProject: Identifiable, Equatable, Codable {

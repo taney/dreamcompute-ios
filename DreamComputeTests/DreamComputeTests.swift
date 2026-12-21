@@ -90,7 +90,177 @@ final class KeystoneParserTests: XCTestCase {
         let scope = scopedAuth["scope"] as! [String: Any]
         let project = scope["project"] as! [String: Any]
         XCTAssertEqual(project["id"] as? String, "p1")
+        XCTAssertNil(project["domain"])
+        XCTAssertNil(project["name"])
+
+        let named = KeystoneParser.scopedAuthBody(
+            token: "abc",
+            projectID: nil,
+            projectName: "dhc123",
+            domain: "Default",
+            projectDomain: "Default"
+        )
+        let namedObject = try JSONSerialization.jsonObject(with: named) as! [String: Any]
+        let namedProject = ((namedObject["auth"] as! [String: Any])["scope"] as! [String: Any])["project"] as! [String: Any]
+        XCTAssertEqual(namedProject["name"] as? String, "dhc123")
+        XCTAssertNil(namedProject["id"])
+        XCTAssertEqual((namedProject["domain"] as! [String: Any])["name"] as? String, "Default")
     }
+
+    func testUnscopedTokenExposesDefaultProjectAndUserID() throws {
+        let json = """
+        {
+          "token": {
+            "expires_at": "2026-12-22T00:00:00Z",
+            "user": {
+              "id": "user-1",
+              "name": "dhc123",
+              "default_project_id": "proj-default"
+            }
+          }
+        }
+        """.data(using: .utf8)!
+        let token = try KeystoneParser.decodeTokenBody(json)
+        XCTAssertEqual(token.userID, "user-1")
+        XCTAssertEqual(token.userDefaultProjectID, "proj-default")
+        XCTAssertEqual(KeystoneParser.defaultProjectID(in: token), "proj-default")
+    }
+}
+
+final class OpenRCParserTests: XCTestCase {
+    func testParsesQuotedAndUnquotedExports() {
+        let text = """
+        #!/usr/bin/env bash
+        export OS_AUTH_URL=https://iad2.dreamcompute.com:5000/v3
+        export OS_USERNAME="dhc123456"
+        export OS_USER_DOMAIN_NAME="Default"
+        export OS_PROJECT_NAME=dhc123456
+        export OS_PROJECT_DOMAIN_NAME=Default
+        export OS_TENANT_NAME=ignored-because-project-name-wins
+        """
+        let parsed = OpenRCParser.parse(text)
+        XCTAssertEqual(parsed.authURL, "https://iad2.dreamcompute.com:5000/v3")
+        XCTAssertEqual(parsed.username, "dhc123456")
+        XCTAssertEqual(parsed.userDomainName, "Default")
+        XCTAssertEqual(parsed.projectName, "dhc123456")
+        XCTAssertEqual(parsed.projectDomainName, "Default")
+    }
+
+    func testTenantFallbacksAndProjectID() {
+        let text = """
+        export OS_AUTH_URL="https://iad2.dream.io:5000/v3"
+        export OS_USERNAME=alice
+        export OS_TENANT_ID=tenant-9
+        export OS_TENANT_NAME='alice-project'
+        """
+        let parsed = OpenRCParser.parse(text)
+        XCTAssertEqual(parsed.projectID, "tenant-9")
+        XCTAssertEqual(parsed.projectName, "alice-project")
+        XCTAssertEqual(parsed.authURL, "https://iad2.dream.io:5000/v3")
+    }
+}
+
+final class ProjectDiscoveryFallbackTests: XCTestCase {
+    override func tearDown() {
+        KeystoneStubProtocol.handler = nil
+        super.tearDown()
+    }
+
+    func testAuthProjects403FallsBackToUserProjects() async throws {
+        var sawUserProjects = false
+        KeystoneStubProtocol.handler = { request in
+            let path = request.url?.path ?? ""
+            if request.httpMethod == "POST", path.hasSuffix("/auth/tokens") {
+                let body = Self.bodyData(request)
+                let json = (try? JSONSerialization.jsonObject(with: body)) as? [String: Any]
+                let auth = json?["auth"] as? [String: Any]
+                let scope = auth?["scope"] as? [String: Any]
+                if scope == nil {
+                    return (201, Self.unscopedTokenJSON, ["X-Subject-Token": "unscoped-token"])
+                }
+                let project = scope?["project"] as? [String: Any]
+                XCTAssertEqual(project?["id"] as? String, "proj-1")
+                XCTAssertNil(project?["domain"])
+                return (201, Self.scopedTokenJSON, ["X-Subject-Token": "scoped-token"])
+            }
+            if path.hasSuffix("/auth/projects") {
+                let forbidden = #"{"error":{"message":"You are not authorized to perform the requested action: identity:get_auth_projects.","code":403,"title":"Forbidden"}}"#
+                return (403, Data(forbidden.utf8), [:])
+            }
+            if path.hasSuffix("/users/user-1/projects") {
+                sawUserProjects = true
+                let projects = #"{"projects":[{"id":"proj-1","name":"dhc123","enabled":true}]}"#
+                return (200, Data(projects.utf8), [:])
+            }
+            return (404, Data("missing".utf8), [:])
+        }
+
+        let client = OpenStackClient(session: Self.stubSession())
+        let credentials = StoredCredentials(
+            username: "dhc123",
+            password: "secret",
+            keystoneURL: "https://iad2.dreamcompute.com:5000/v3",
+            domain: "Default",
+            projectName: "",
+            projectID: ""
+        )
+        let result = try await client.authenticate(credentials: credentials)
+        XCTAssertTrue(sawUserProjects)
+        XCTAssertEqual(result.session?.project.id, "proj-1")
+        XCTAssertEqual(result.session?.token, "scoped-token")
+    }
+
+    private static func stubSession() -> URLSession {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [KeystoneStubProtocol.self]
+        return URLSession(configuration: config)
+    }
+
+    private static func bodyData(_ request: URLRequest) -> Data {
+        if let body = request.httpBody { return body }
+        guard let stream = request.httpBodyStream else { return Data() }
+        stream.open()
+        defer { stream.close() }
+        var data = Data()
+        let bufferSize = 1024
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+        defer { buffer.deallocate() }
+        while stream.hasBytesAvailable {
+            let read = stream.read(buffer, maxLength: bufferSize)
+            if read <= 0 { break }
+            data.append(buffer, count: read)
+        }
+        return data
+    }
+
+    private static let unscopedTokenJSON = Data("""
+    {"token":{"expires_at":"2026-12-22T00:00:00Z","user":{"id":"user-1","name":"dhc123"}}}
+    """.utf8)
+
+    private static let scopedTokenJSON = Data("""
+    {"token":{"expires_at":"2026-12-22T00:00:00Z","project":{"id":"proj-1","name":"dhc123"},"user":{"id":"user-1","name":"dhc123"},"catalog":[{"type":"compute","name":"nova","endpoints":[{"interface":"public","region":"iad2","url":"https://iad2.dreamcompute.com:8774/v2.1"}]}]}}
+    """.utf8)
+}
+
+final class KeystoneStubProtocol: URLProtocol {
+    static var handler: ((URLRequest) -> (Int, Data, [String: String]))?
+
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+    override func startLoading() {
+        guard let handler = Self.handler, let url = request.url else {
+            client?.urlProtocol(self, didFailWithError: URLError(.badURL))
+            return
+        }
+        let (status, data, headers) = handler(request)
+        let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocol(self, didLoad: data)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+
+    override func stopLoading() {}
 }
 
 final class NovaDecoderTests: XCTestCase {

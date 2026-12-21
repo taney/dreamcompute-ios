@@ -7,6 +7,7 @@ enum OpenStackClientError: LocalizedError, Equatable {
     case decoding
     case noProjects
     case projectRequired([OpenStackProject])
+    case projectScopeRequired
     case message(String)
 
     var errorDescription: String? {
@@ -18,6 +19,8 @@ enum OpenStackClientError: LocalizedError, Equatable {
         case .decoding: return "Could not parse the OpenStack response."
         case .noProjects: return "This account has no accessible projects."
         case .projectRequired: return "Choose a project to continue."
+        case .projectScopeRequired:
+            return "DreamCompute could not list projects for this account. Enter your Project Name or Project ID in Advanced, or tap Paste openrc.sh and import the OpenStack RC file from Horizon → API Access → Download OpenStack RC File."
         case .message(let text): return text
         }
     }
@@ -43,20 +46,68 @@ final class OpenStackClient {
     ) async throws -> (session: AuthenticatedSession?, projects: [OpenStackProject], unscopedToken: String) {
         let keystone = try normalizedKeystone(credentials.keystoneURL)
         let unscoped = try await requestUnscopedToken(keystone: keystone, credentials: credentials)
-        let projects = try await listProjects(keystone: keystone, token: unscoped.token)
-        let enabled = projects.filter(\.enabled)
+
+        if let preferredProjectID, !preferredProjectID.isEmpty {
+            let session = try await scopedSession(
+                keystone: keystone,
+                unscoped: unscoped,
+                credentials: credentials,
+                projectID: preferredProjectID,
+                projectName: credentials.projectName
+            )
+            return (session, [session.project], unscoped.token)
+        }
+
+        if !credentials.projectID.isEmpty {
+            let session = try await scopedSession(
+                keystone: keystone,
+                unscoped: unscoped,
+                credentials: credentials,
+                projectID: credentials.projectID,
+                projectName: credentials.projectName
+            )
+            return (session, [session.project], unscoped.token)
+        }
+
+        if !credentials.projectName.isEmpty {
+            let session = try await scopedSession(
+                keystone: keystone,
+                unscoped: unscoped,
+                credentials: credentials,
+                projectID: nil,
+                projectName: credentials.projectName
+            )
+            return (session, [session.project], unscoped.token)
+        }
+
+        if let defaultID = KeystoneParser.defaultProjectID(in: unscoped.body) {
+            if let session = try? await scopedSession(
+                keystone: keystone,
+                unscoped: unscoped,
+                credentials: credentials,
+                projectID: defaultID,
+                projectName: unscoped.body.projectName ?? ""
+            ) {
+                return (session, [session.project], unscoped.token)
+            }
+        }
+
+        let discovered = try await discoverProjects(
+            keystone: keystone,
+            unscoped: unscoped,
+            credentials: credentials
+        )
+        if let session = discovered.session {
+            return (session, discovered.projects, unscoped.token)
+        }
+
+        let enabled = discovered.projects.filter(\.enabled)
         if enabled.isEmpty {
             throw OpenStackClientError.noProjects
         }
 
         let chosen: OpenStackProject?
-        if let preferredProjectID, let match = enabled.first(where: { $0.id == preferredProjectID }) {
-            chosen = match
-        } else if !credentials.projectID.isEmpty, let match = enabled.first(where: { $0.id == credentials.projectID }) {
-            chosen = match
-        } else if !credentials.projectName.isEmpty, let match = enabled.first(where: { $0.name == credentials.projectName }) {
-            chosen = match
-        } else if enabled.count == 1 {
+        if enabled.count == 1 {
             chosen = enabled[0]
         } else {
             chosen = nil
@@ -66,24 +117,14 @@ final class OpenStackClient {
             return (nil, enabled, unscoped.token)
         }
 
-        let scoped = try await scopeToken(
+        let session = try await scopedSession(
             keystone: keystone,
-            unscopedToken: unscoped.token,
-            project: chosen,
-            domain: credentials.domain
+            unscoped: unscoped,
+            credentials: credentials,
+            projectID: chosen.id,
+            projectName: chosen.name
         )
-        let fallback = URL(string: AuthEndpoint.fallbackNova)!
-        let compute = KeystoneParser.computeEndpoint(in: scoped.body, fallback: fallback)
-        var stored = credentials
-        stored.projectID = chosen.id
-        stored.projectName = chosen.name
-        let auth = AuthenticatedSession(
-            token: scoped.token,
-            credentials: stored,
-            project: chosen,
-            compute: compute
-        )
-        return (auth, enabled, unscoped.token)
+        return (session, enabled, unscoped.token)
     }
 
     func listServers(session auth: AuthenticatedSession) async throws -> [CloudServer] {
@@ -170,12 +211,132 @@ final class OpenStackClient {
         guard let token = KeystoneParser.subjectToken(from: http) else {
             throw OpenStackClientError.message("Keystone did not return an X-Subject-Token header.")
         }
-        let body = (try? KeystoneParser.decodeTokenBody(data)) ?? KeystoneTokenBody(expiresAt: nil, projectID: nil, projectName: nil, catalog: nil)
+        let body = (try? KeystoneParser.decodeTokenBody(data)) ?? KeystoneTokenBody(
+            expiresAt: nil,
+            projectID: nil,
+            projectName: nil,
+            userID: nil,
+            userName: nil,
+            userDefaultProjectID: nil,
+            catalog: nil
+        )
         return (token, body)
     }
 
-    private func listProjects(keystone: URL, token: String) async throws -> [OpenStackProject] {
-        let url = join(base: keystone, path: "/auth/projects")
+    private func discoverProjects(
+        keystone: URL,
+        unscoped: (token: String, body: KeystoneTokenBody),
+        credentials: StoredCredentials
+    ) async throws -> (session: AuthenticatedSession?, projects: [OpenStackProject]) {
+        do {
+            let projects = try await listProjects(keystone: keystone, path: "/auth/projects", token: unscoped.token)
+            return (nil, projects)
+        } catch let error as OpenStackClientError where isDiscoveryDenied(error) {
+            if let userID = unscoped.body.userID, !userID.isEmpty {
+                do {
+                    let projects = try await listProjects(
+                        keystone: keystone,
+                        path: "/users/\(userID)/projects",
+                        token: unscoped.token
+                    )
+                    return (nil, projects)
+                } catch let userError as OpenStackClientError where isDiscoveryDenied(userError) {
+                    // Fall through to scoping by the username.
+                }
+            }
+            if let session = try await scopeByUsername(keystone: keystone, unscoped: unscoped, credentials: credentials) {
+                return (session, [session.project])
+            }
+            throw OpenStackClientError.projectScopeRequired
+        }
+    }
+
+    private func scopeByUsername(
+        keystone: URL,
+        unscoped: (token: String, body: KeystoneTokenBody),
+        credentials: StoredCredentials
+    ) async throws -> AuthenticatedSession? {
+        let domains = projectDomainCandidates(credentials)
+        for domain in domains {
+            var attempt = credentials
+            attempt.projectDomain = domain
+            if let session = try? await scopedSession(
+                keystone: keystone,
+                unscoped: unscoped,
+                credentials: attempt,
+                projectID: nil,
+                projectName: credentials.username
+            ) {
+                return session
+            }
+        }
+        return nil
+    }
+
+    private func projectDomainCandidates(_ credentials: StoredCredentials) -> [String] {
+        var domains: [String] = []
+        let preferred = KeystoneParser.resolvedProjectDomain(
+            projectDomain: credentials.projectDomain,
+            userDomain: credentials.domain
+        )
+        domains.append(preferred)
+        if preferred == "Default" {
+            domains.append("default")
+        } else if preferred == "default" {
+            domains.append("Default")
+        }
+        return domains
+    }
+
+    private func isDiscoveryDenied(_ error: OpenStackClientError) -> Bool {
+        switch error {
+        case .unauthorized:
+            return true
+        case .httpStatus(let code, _):
+            return code == 401 || code == 403
+        default:
+            return false
+        }
+    }
+
+    private func scopedSession(
+        keystone: URL,
+        unscoped: (token: String, body: KeystoneTokenBody),
+        credentials: StoredCredentials,
+        projectID: String?,
+        projectName: String
+    ) async throws -> AuthenticatedSession {
+        let scoped = try await scopeToken(
+            keystone: keystone,
+            unscopedToken: unscoped.token,
+            projectID: projectID,
+            projectName: projectName,
+            domain: credentials.domain,
+            projectDomain: credentials.projectDomain
+        )
+        let fallback = URL(string: AuthEndpoint.fallbackNova)!
+        let compute = KeystoneParser.computeEndpoint(in: scoped.body, fallback: fallback)
+        let resolvedID = scoped.body.projectID ?? projectID ?? ""
+        let resolvedName = scoped.body.projectName ?? (projectName.isEmpty ? resolvedID : projectName)
+        let project = OpenStackProject(
+            id: resolvedID.isEmpty ? (projectID ?? projectName) : resolvedID,
+            name: resolvedName,
+            enabled: true,
+            domainID: nil
+        )
+        var stored = credentials
+        stored.projectID = project.id
+        stored.projectName = project.name
+        return AuthenticatedSession(
+            token: scoped.token,
+            credentials: stored,
+            project: project,
+            compute: compute
+        )
+    }
+
+    private func listProjects(keystone: URL, path: String, token: String) async throws -> [OpenStackProject] {
+        let url = join(base: keystone, path: path)
         var request = URLRequest(url: url)
         request.httpMethod = "GET"
         request.setValue(token, forHTTPHeaderField: "X-Auth-Token")
@@ -200,8 +361,10 @@ final class OpenStackClient {
     private func scopeToken(
         keystone: URL,
         unscopedToken: String,
-        project: OpenStackProject,
-        domain: String
+        projectID: String?,
+        projectName: String,
+        domain: String,
+        projectDomain: String
     ) async throws -> (token: String, body: KeystoneTokenBody) {
         let url = join(base: keystone, path: "/auth/tokens")
         var request = URLRequest(url: url)
@@ -210,9 +373,10 @@ final class OpenStackClient {
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = KeystoneParser.scopedAuthBody(
             token: unscopedToken,
-            projectID: project.id,
-            projectName: project.name,
-            domain: domain
+            projectID: projectID,
+            projectName: projectName,
+            domain: domain,
+            projectDomain: projectDomain
         )
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {

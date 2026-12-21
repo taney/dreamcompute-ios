@@ -83,13 +83,31 @@ enum KeystoneParser {
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
     }
 
-    static func scopedAuthBody(token: String, projectID: String?, projectName: String?, domain: String) -> Data {
+    static func defaultProjectID(in token: KeystoneTokenBody) -> String? {
+        if let projectID = token.projectID, !projectID.isEmpty {
+            return projectID
+        }
+        if let defaultID = token.userDefaultProjectID, !defaultID.isEmpty {
+            return defaultID
+        }
+        return nil
+    }
+
+    static func scopedAuthBody(
+        token: String,
+        projectID: String?,
+        projectName: String?,
+        domain: String,
+        projectDomain: String? = nil
+    ) -> Data {
         var project: [String: Any] = [:]
         if let projectID, !projectID.isEmpty {
+            // Keystone accepts a project id without a domain.
             project["id"] = projectID
         } else if let projectName, !projectName.isEmpty {
             project["name"] = projectName
-            project["domain"] = ["name": domain.isEmpty ? AuthEndpoint.defaultDomain : domain]
+            let scopeDomain = resolvedProjectDomain(projectDomain: projectDomain, userDomain: domain)
+            project["domain"] = ["name": scopeDomain]
         }
         let body: [String: Any] = [
             "auth": [
@@ -104,12 +122,24 @@ enum KeystoneParser {
         ]
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
     }
+
+    static func resolvedProjectDomain(projectDomain: String?, userDomain: String) -> String {
+        if let projectDomain {
+            let trimmed = projectDomain.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty { return trimmed }
+        }
+        let trimmedUser = userDomain.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmedUser.isEmpty ? AuthEndpoint.defaultDomain : trimmedUser
+    }
 }
 
 struct KeystoneTokenBody: Equatable {
     var expiresAt: String?
     var projectID: String?
     var projectName: String?
+    var userID: String?
+    var userName: String?
+    var userDefaultProjectID: String?
     var catalog: [CatalogService]?
 }
 
@@ -133,7 +163,14 @@ private struct TokenEnvelope: Decodable {
 private struct TokenDTO: Decodable {
     var expires_at: String?
     var project: ProjectDTO?
+    var user: UserDTO?
     var catalog: [ServiceDTO]?
+}
+
+private struct UserDTO: Decodable {
+    var id: String?
+    var name: String?
+    var default_project_id: String?
 }
 
 private struct ProjectDTO: Decodable {
@@ -159,6 +196,9 @@ extension KeystoneTokenBody {
         self.expiresAt = dto.expires_at
         self.projectID = dto.project?.id
         self.projectName = dto.project?.name
+        self.userID = dto.user?.id
+        self.userName = dto.user?.name
+        self.userDefaultProjectID = dto.user?.default_project_id
         self.catalog = dto.catalog?.map { service in
             CatalogService(
                 type: service.type,

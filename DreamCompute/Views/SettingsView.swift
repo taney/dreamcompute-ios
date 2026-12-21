@@ -71,7 +71,7 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    LabeledContent("Version", value: "1.0.0 (1)")
+                    LabeledContent("Version", value: "1.0.1 (2)")
                     LabeledContent("Bundle", value: "co.taney.dreamcompute")
                 }
             }
