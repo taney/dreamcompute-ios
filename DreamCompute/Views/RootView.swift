@@ -20,9 +20,6 @@ struct RootView: View {
         .sheet(isPresented: $model.showSettings) {
             SettingsView()
         }
-        .sheet(item: $model.jumpServer) { server in
-            JumpScreensSheet(server: server)
-        }
         .sheet(item: $model.logServer) { server in
             ConsoleLogView(server: server)
         }

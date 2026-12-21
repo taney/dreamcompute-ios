@@ -175,26 +175,73 @@ function typeText(text) {
   }
 }
 
-function connectLive() {
+let lastSocketClose = null;
+let connectedOnce = false;
+let retriedWithoutProtocol = false;
+
+function installSocketDiagnostics() {
+  if (window.__dcSocketPatched) return;
+  window.__dcSocketPatched = true;
+  const NativeWebSocket = window.WebSocket;
+  window.WebSocket = class extends NativeWebSocket {
+    constructor(url, protocols) {
+      if (protocols === undefined) super(url);
+      else super(url, protocols);
+      this.addEventListener("close", (ev) => {
+        lastSocketClose = {
+          code: ev.code,
+          reason: ev.reason || "",
+          host: (() => { try { return new URL(url).host; } catch (e) { return String(url); } })()
+        };
+      });
+    }
+  };
+}
+
+function disconnectStatus(clean) {
+  const host = (() => { try { return new URL(wsURL).host; } catch (e) { return ""; } })();
+  const parts = [clean ? "Disconnected" : "Connection closed"];
+  if (lastSocketClose) {
+    parts.push("code " + lastSocketClose.code);
+    if (lastSocketClose.reason) parts.push(lastSocketClose.reason);
+    if (lastSocketClose.host) parts.push(lastSocketClose.host);
+  } else if (host) {
+    parts.push(host);
+  }
+  return parts.join(" · ");
+}
+
+function connectLive(useBinary = true) {
   if (!wsURL) {
     setStatus("Missing WebSocket URL");
     return;
   }
-  setStatus("Connecting…");
-  rfb = new RFB(screen, wsURL, { shared: true });
+  installSocketDiagnostics();
+  setStatus(useBinary ? "Connecting with binary WebSocket…" : "Connecting…");
+  rfb = useBinary
+    ? new RFB(screen, wsURL, { shared: true, wsProtocols: ["binary"] })
+    : new RFB(screen, wsURL, { shared: true, wsProtocols: [] });
   rfb.scaleViewport = scaleMode === "fit";
   rfb.resizeSession = false;
   rfb.showDotCursor = true;
   rfb.background = "#111827";
   rfb.addEventListener("connect", () => {
+    connectedOnce = true;
     setStatus("Connected");
     post("connected", { name: rfb._fbName || serverName });
     applyTransform();
   });
   rfb.addEventListener("disconnect", (ev) => {
     const clean = ev.detail && ev.detail.clean;
-    setStatus(clean ? "Disconnected" : "Connection closed");
-    post("disconnected", { clean: !!clean });
+    if (!connectedOnce && useBinary && !retriedWithoutProtocol) {
+      retriedWithoutProtocol = true;
+      setStatus(disconnectStatus(clean) + " · retrying without subprotocol");
+      connectLive(false);
+      return;
+    }
+    const text = disconnectStatus(clean);
+    setStatus(text);
+    post("disconnected", { clean: !!clean, text: text });
   });
   rfb.addEventListener("clipboard", (ev) => {
     remoteClipboard = (ev.detail && ev.detail.text) || "";
@@ -203,7 +250,10 @@ function connectLive() {
   rfb.addEventListener("desktopname", (ev) => {
     post("desktop", { name: ev.detail.name });
   });
-  rfb.addEventListener("securityfailure", () => setStatus("Security failure"));
+  rfb.addEventListener("securityfailure", (ev) => {
+    const reason = ev.detail && (ev.detail.reason || ev.detail.status);
+    setStatus("Security failure" + (reason ? " · " + reason : "") + " · " + ((() => { try { return new URL(wsURL).host; } catch (e) { return ""; } })()));
+  });
   rfb.addEventListener("credentialsrequired", () => setStatus("VNC password required"));
 }
 

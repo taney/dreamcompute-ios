@@ -162,23 +162,13 @@ struct InstanceDetailView: View {
                 }
                 .buttonStyle(.borderedProminent)
 
-                HStack {
-                    Button {
-                        model.openJumpSheet(for: server)
-                    } label: {
-                        Label("Open in Jump / Screens", systemImage: "arrow.up.forward.app")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
-
-                    Button {
-                        model.loadConsoleLog(for: server)
-                    } label: {
-                        Label("Console Log", systemImage: "text.alignleft")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.bordered)
+                Button {
+                    model.loadConsoleLog(for: server)
+                } label: {
+                    Label("Console Log", systemImage: "text.alignleft")
+                        .frame(maxWidth: .infinity)
                 }
+                .buttonStyle(.bordered)
 
                 powerGrid
 

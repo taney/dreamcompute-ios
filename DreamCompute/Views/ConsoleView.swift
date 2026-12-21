@@ -37,10 +37,10 @@ struct ConsoleView: View {
                 VStack(spacing: 8) {
                     topHUD
                     Spacer()
-                    if showClipboard {
+                    if showClipboard && !useRawHorizon {
                         clipboardPanel
                     }
-                    if showKeyboardBar {
+                    if showKeyboardBar && !useRawHorizon {
                         keyboardBar
                     }
                 }
@@ -87,9 +87,13 @@ struct ConsoleView: View {
     @ViewBuilder
     private var consoleSurface: some View {
         if useRawHorizon, let original = model.consoleSession?.originalURL {
-            HorizonWebView(url: original)
+            HorizonWebView(url: original, cookieURL: original)
         } else {
-            ConsoleWebView(controller: controller, url: consolePageURL)
+            ConsoleWebView(
+                controller: controller,
+                url: consolePageURL,
+                cookieURL: model.isDemo ? nil : model.consoleSession?.originalURL
+            )
                 .background(
                     GeometryReader { proxy in
                         Color.clear
@@ -137,10 +141,20 @@ struct ConsoleView: View {
 
                 VStack(alignment: .leading, spacing: 1) {
                     Text(server.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                    Text(status).font(.caption2).lineLimit(1)
+                    Text(status).font(.caption2).lineLimit(3)
                 }
                 .foregroundStyle(.white)
                 .frame(maxWidth: .infinity, alignment: .leading)
+
+                if model.consoleSession?.originalURL != nil {
+                    Button(useRawHorizon ? "Bundled" : "Web Fallback") {
+                        useRawHorizon.toggle()
+                        status = useRawHorizon ? "Web Fallback" : "Starting console…"
+                    }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+                }
 
                 Menu {
                     ForEach(VNCScaleMode.allCases) { mode in
@@ -156,9 +170,11 @@ struct ConsoleView: View {
                 .buttonStyle(.bordered)
                 .tint(.white)
             }
-            HStack(spacing: 8) {
-                modeButton(.touch, title: "Touch")
-                modeButton(.trackpad, title: "Trackpad")
+            if !useRawHorizon {
+                HStack(spacing: 8) {
+                    modeButton(.touch, title: "Touch")
+                    modeButton(.trackpad, title: "Trackpad")
+                }
             }
         }
         .padding(8)
@@ -233,7 +249,6 @@ struct ConsoleView: View {
                 barButton("PgDn") { send("Page_Down") }
                 barButton("F1–12") { showFunctionKeys = true }
                 barButton("1:1") { controller.resetZoom() }
-                barButton(useRawHorizon ? "noVNC" : "Web") { useRawHorizon.toggle() }
             }
             .frame(maxWidth: .infinity)
         }
@@ -387,6 +402,7 @@ final class ConsoleController: ObservableObject {
 struct ConsoleWebView: UIViewRepresentable {
     var controller: ConsoleController
     var url: URL
+    var cookieURL: URL?
 
     func makeCoordinator() -> Coordinator { Coordinator(controller: controller) }
 
@@ -405,20 +421,34 @@ struct ConsoleWebView: UIViewRepresentable {
         webView.scrollView.bounces = false
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         controller.webView = webView
-        webView.load(URLRequest(url: url))
+        context.coordinator.load(url, cookieURL: cookieURL, in: webView)
         return webView
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         controller.webView = webView
-        if webView.url?.absoluteString != url.absoluteString {
-            webView.load(URLRequest(url: url))
+        if context.coordinator.loadedURL != url.absoluteString {
+            context.coordinator.load(url, cookieURL: cookieURL, in: webView)
         }
     }
 
     final class Coordinator: NSObject, WKScriptMessageHandler {
         let controller: ConsoleController
+        var loadedURL: String?
         init(controller: ConsoleController) { self.controller = controller }
+
+        func load(_ url: URL, cookieURL: URL?, in webView: WKWebView) {
+            loadedURL = url.absoluteString
+            Task { @MainActor in
+                if let cookieURL {
+                    await ConsoleSessionAuth.installTokenCookie(
+                        for: cookieURL,
+                        in: webView.configuration.websiteDataStore.httpCookieStore
+                    )
+                }
+                webView.load(URLRequest(url: url))
+            }
+        }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
@@ -431,7 +461,7 @@ struct ConsoleWebView: UIViewRepresentable {
                 case "connected":
                     self.controller.onStatus?("Connected")
                 case "disconnected":
-                    self.controller.onStatus?("Disconnected")
+                    self.controller.onStatus?(body["text"] as? String ?? "Disconnected")
                 default:
                     break
                 }
@@ -492,10 +522,17 @@ final class ConsoleSchemeHandler: NSObject, WKURLSchemeHandler {
 
 struct HorizonWebView: UIViewRepresentable {
     var url: URL
+    var cookieURL: URL
 
     func makeUIView(context: Context) -> WKWebView {
         let web = WKWebView()
-        web.load(URLRequest(url: url))
+        Task { @MainActor in
+            await ConsoleSessionAuth.installTokenCookie(
+                for: cookieURL,
+                in: web.configuration.websiteDataStore.httpCookieStore
+            )
+            web.load(URLRequest(url: url))
+        }
         return web
     }
 

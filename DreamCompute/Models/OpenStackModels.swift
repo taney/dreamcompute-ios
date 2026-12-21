@@ -207,10 +207,3 @@ struct ParsedConsole: Equatable {
     var websocketURL: URL
     var token: String?
 }
-
-struct HandoffLink: Identifiable, Equatable {
-    var id: String { title + url.absoluteString }
-    var title: String
-    var subtitle: String
-    var url: URL
-}

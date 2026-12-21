@@ -369,61 +369,45 @@ final class ConsoleURLParserTests: XCTestCase {
         XCTAssertEqual(parsed.websocketURL.absoluteString, "wss://iad2.dreamcompute.com:6080/websockify?token=ready")
         XCTAssertEqual(parsed.token, "ready")
     }
-}
 
-final class JumpScreensURLBuilderTests: XCTestCase {
-    func testJumpDesktopVNCAndSSH() {
-        let vnc = JumpScreensURLBuilder.jumpVNC(host: "173.236.214.21", port: 5900, title: "ubuntu-web-01")
-        XCTAssertEqual(vnc.scheme, "jump")
-        XCTAssertTrue(vnc.absoluteString.hasPrefix("jump://?"))
-        let items = URLComponents(url: vnc, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(items.first(where: { $0.name == "host" })?.value, "173.236.214.21")
-        XCTAssertEqual(items.first(where: { $0.name == "protocol" })?.value, "vnc")
-        XCTAssertEqual(items.first(where: { $0.name == "port" })?.value, "5900")
-        XCTAssertEqual(items.first(where: { $0.name == "title" })?.value, "ubuntu-web-01")
-        XCTAssertEqual(items.first(where: { $0.name == "gestureprofile" })?.value, "trackpad")
-
-        let ssh = JumpScreensURLBuilder.jumpSSH(host: "173.236.214.21", title: "ubuntu-web-01")
-        let sshItems = URLComponents(url: ssh, resolvingAgainstBaseURL: false)?.queryItems ?? []
-        XCTAssertEqual(sshItems.first(where: { $0.name == "protocol" })?.value, "ssh")
-        XCTAssertEqual(sshItems.first(where: { $0.name == "port" })?.value, "22")
-    }
-
-    func testScreensAndStandardSchemes() {
-        XCTAssertEqual(JumpScreensURLBuilder.screens(host: "10.0.0.8", port: 5901).absoluteString, "screens://10.0.0.8:5901")
-        XCTAssertEqual(JumpScreensURLBuilder.vnc(host: "10.0.0.8", port: 5901).absoluteString, "vnc://10.0.0.8:5901")
-        XCTAssertEqual(JumpScreensURLBuilder.ssh(host: "10.0.0.8", port: 22).absoluteString, "ssh://10.0.0.8:22")
-    }
-
-    func testBridgeLinksUseLoopback() {
-        let links = JumpScreensURLBuilder.bridgeLinks(port: 5901, title: "ubuntu-web-01")
-        XCTAssertTrue(links.contains(where: { $0.url.absoluteString.contains("127.0.0.1") && $0.url.scheme == "jump" }))
-        XCTAssertTrue(links.contains(where: { $0.url.absoluteString == "vnc://127.0.0.1:5901" }))
+    func testDreamComputeConsoleURLKeepsWebsockifyTokenQuery() throws {
+        let parsed = try ConsoleURLParser.parse("https://iad2.dreamcompute.com:6080/vnc_auto.html?token=live-token")
+        XCTAssertEqual(parsed.websocketURL.absoluteString, "wss://iad2.dreamcompute.com:6080/websockify?token=live-token")
+        XCTAssertEqual(parsed.originalURL.host, "iad2.dreamcompute.com")
+        XCTAssertEqual(parsed.originalURL.port, 6080)
     }
 }
 
-final class BridgeFramingTests: XCTestCase {
-    func testBinaryPassthroughAndChunking() {
-        let payload = Data((0..<40).map { UInt8($0) })
-        let frames = BridgeFraming.encodeFrames(fromTCP: payload, subprotocol: .binary, chunkSize: 16)
-        XCTAssertEqual(frames.count, 3)
-        XCTAssertEqual(frames[0].count, 16)
-        XCTAssertEqual(frames[2].count, 8)
-        let decoded = BridgeFraming.decodeFrames(frames, subprotocol: .binary)
-        XCTAssertEqual(decoded, payload)
+final class ConsoleSessionAuthTests: XCTestCase {
+    func testExtractsCookieTokenFromVNCAutoURL() {
+        let url = URL(string: "https://iad2.dreamcompute.com:6080/vnc_auto.html?token=cookie-token")!
+        XCTAssertEqual(ConsoleSessionAuth.token(from: url), "cookie-token")
+        XCTAssertEqual(ConsoleSessionAuth.wsProtocols, ["binary"])
     }
 
-    func testBase64RoundTrip() {
-        let payload = Data("RFB 003.008\n".utf8)
-        let encoded = BridgeFraming.tcpToWebSocketPayload(payload, subprotocol: .base64)
-        XCTAssertEqual(String(data: encoded, encoding: .utf8), payload.base64EncodedString())
-        let decoded = BridgeFraming.webSocketToTCPPayload(encoded, subprotocol: .base64)
-        XCTAssertEqual(decoded, payload)
+    func testExtractsCookieTokenFromPathQuery() {
+        let url = URL(string: "https://iad2.dreamcompute.com:6080/vnc_auto.html?path=%3Ftoken%3Dpath-token")!
+        XCTAssertEqual(ConsoleSessionAuth.token(from: url), "path-token")
     }
 
-    func testDetectSubprotocol() {
-        XCTAssertEqual(BridgeFraming.detectSubprotocol("binary"), .binary)
-        XCTAssertEqual(BridgeFraming.detectSubprotocol("base64"), .base64)
-        XCTAssertEqual(BridgeFraming.detectSubprotocol(nil), .binary)
+    func testTokenCookieUsesConsoleHost() throws {
+        let url = URL(string: "https://iad2.dreamcompute.com:6080/vnc_auto.html?token=cookie-token")!
+        let cookie = try XCTUnwrap(ConsoleSessionAuth.tokenCookie(for: url))
+        XCTAssertEqual(cookie.name, "token")
+        XCTAssertEqual(cookie.value, "cookie-token")
+        XCTAssertEqual(cookie.domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")), "iad2.dreamcompute.com")
+        XCTAssertEqual(cookie.path, "/")
+        XCTAssertTrue(cookie.isSecure)
+    }
+
+    func testBundledNoVNCRequestsBinaryWebSocketProtocol() throws {
+        let bundle = Bundle(for: AppModel.self)
+        let url = try XCTUnwrap(
+            bundle.url(forResource: "console", withExtension: "js", subdirectory: "Console")
+                ?? bundle.resourceURL?.appendingPathComponent("Console/console.js")
+        )
+        let source = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(source.contains("wsProtocols: [\"binary\"]"), "Bundled noVNC must request the binary WebSocket subprotocol")
+        XCTAssertTrue(source.contains("new RFB(screen, wsURL, { shared: true, wsProtocols: [\"binary\"] })"))
     }
 }

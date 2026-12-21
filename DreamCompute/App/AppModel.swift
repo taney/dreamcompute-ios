@@ -6,7 +6,6 @@ enum ScreenshotScreen: String {
     case signin
     case dashboard
     case console
-    case jump
     case settings
 }
 
@@ -33,14 +32,12 @@ final class AppModel: ObservableObject {
     @Published var showSettings = false
     @Published var consoleServer: CloudServer?
     @Published var consoleSession: ParsedConsole?
-    @Published var jumpServer: CloudServer?
     @Published var logServer: CloudServer?
     @Published var consoleLogText = ""
     @Published var pendingPower: (server: CloudServer, action: PowerAction)?
     @Published var screenshotScreen: ScreenshotScreen?
 
     let client = OpenStackClient()
-    let bridge = VNCBridge()
 
     private var authSession: AuthenticatedSession?
     private var unscopedToken: String?
@@ -116,9 +113,6 @@ final class AppModel: ObservableObject {
                 consoleSession = try? ConsoleURLParser.parse(DemoData.demoConsoleURL(for: server))
                 consoleServer = server
             }
-        case .jump:
-            startDemo()
-            jumpServer = servers.first
         case .settings:
             startDemo()
             showSettings = true
@@ -146,10 +140,8 @@ final class AppModel: ObservableObject {
         projects = []
         authSession = nil
         consoleServer = nil
-        jumpServer = nil
         password = ""
         KeychainStore.delete()
-        bridge.stop()
     }
 
     func signInTapped() {
@@ -353,11 +345,6 @@ final class AppModel: ObservableObject {
         } catch {
             errorMessage = error.localizedDescription
         }
-    }
-
-    func openJumpSheet(for server: CloudServer) {
-        jumpServer = server
-        selectedServerID = server.id
     }
 
     private func completeSignIn(_ session: AuthenticatedSession) async throws {
