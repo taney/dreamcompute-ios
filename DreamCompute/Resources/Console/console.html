@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DreamCompute Console</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; touch-action: none; }
+  #stage { position: absolute; inset: 0; overflow: hidden; background: #111827; }
+  #screen { position: absolute; inset: 0; overflow: hidden; }
+  #screen canvas { image-rendering: auto; }
+  #cursor {
+    position: absolute; width: 28px; height: 28px; margin: -2px 0 0 -2px;
+    pointer-events: none; z-index: 5; display: none;
+    filter: drop-shadow(0 1px 2px rgba(0,0,0,.7));
+  }
+  #status { display: none; }
+  #kb {
+    position: absolute; left: -1000px; top: 0; width: 1px; height: 1px; opacity: 0;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="screen"></div>
+  <svg id="cursor" viewBox="0 0 18 18"><path d="M2 1 L2 15 L6.2 11.4 L9.4 17 L12 15.8 L8.7 10.4 L15 10.4 Z" fill="#f8fafc" stroke="#0f172a" stroke-width="1"/></svg>
+  <div id="status">Starting…</div>
+  <textarea id="kb" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea>
+</div>
+<script type="module" src="./console.js"></script>
+</body>
+</html>

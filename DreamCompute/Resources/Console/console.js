@@ -1,0 +1,562 @@
+import RFB from "./novnc/core/rfb.js";
+
+const params = new URLSearchParams(location.search);
+const demo = params.get("demo") === "1";
+const serverName = params.get("name") || "ubuntu-web-01";
+const wsURL = params.get("ws") || "";
+const initialScale = params.get("scale") || "fit";
+const initialMode = params.get("mode") || "touch";
+const initialSensitivity = Number(params.get("sensitivity") || "1.15");
+
+const screen = document.getElementById("screen");
+const cursorEl = document.getElementById("cursor");
+const statusEl = document.getElementById("status");
+const kb = document.getElementById("kb");
+
+let rfb = null;
+let mode = initialMode;
+let scaleMode = initialScale;
+let sensitivity = initialSensitivity;
+let remoteClipboard = "";
+let userZoom = 1;
+let panX = 0;
+let panY = 0;
+let cursor = { x: 640, y: 400 };
+let dragLock = false;
+let buttonMask = 0;
+let lastTap = 0;
+let pointerDown = false;
+let demoCanvas = null;
+let demoCtx = null;
+let demoBuffer = "";
+let demoLines = [
+  "Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-51-generic x86_64)",
+  "",
+  " * DreamCompute iad2 · noVNC preview",
+  " * Documentation:  https://help.ubuntu.com",
+  " * Management:     https://iad2.dreamcompute.com",
+  "",
+  "System load:  0.08   Memory: 412Mi / 2048Mi",
+  ""
+];
+let demoPrompt = `ubuntu@${serverName}:~$ `;
+
+function post(type, extra = {}) {
+  const payload = Object.assign({ type }, extra);
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.dreamcompute) {
+    window.webkit.messageHandlers.dreamcompute.postMessage(payload);
+  }
+}
+
+function setStatus(text) {
+  statusEl.textContent = text;
+  post("status", { text });
+}
+
+function applyTransform() {
+  const base = baseScale();
+  const scale = base * userZoom;
+  screen.style.transformOrigin = "0 0";
+  if (scaleMode === "native" || userZoom !== 1) {
+    screen.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  } else if (scaleMode === "fill") {
+    screen.style.transform = `scale(${scale})`;
+    screen.style.transformOrigin = "center center";
+  } else {
+    screen.style.transform = "none";
+  }
+  if (rfb) {
+    rfb.scaleViewport = scaleMode === "fit" && userZoom === 1;
+    rfb.clipViewport = scaleMode !== "fit" || userZoom !== 1;
+    rfb.dragViewport = false;
+  }
+}
+
+function baseScale() {
+  const fbW = (rfb && rfb._fbWidth) || (demoCanvas ? demoCanvas.width : 1280);
+  const fbH = (rfb && rfb._fbHeight) || (demoCanvas ? demoCanvas.height : 800);
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  if (scaleMode === "native") return 1;
+  const fit = Math.min(vw / fbW, vh / fbH);
+  const fill = Math.max(vw / fbW, vh / fbH);
+  return scaleMode === "fill" ? fill : fit;
+}
+
+function canvasPoint(x, y) {
+  const canvas = screen.querySelector("canvas") || demoCanvas;
+  if (!canvas) return { x, y };
+  const rect = canvas.getBoundingClientRect();
+  const cx = ((x - rect.left) / Math.max(rect.width, 1)) * canvas.width;
+  const cy = ((y - rect.top) / Math.max(rect.height, 1)) * canvas.height;
+  return {
+    x: Math.max(0, Math.min(canvas.width - 1, cx)),
+    y: Math.max(0, Math.min(canvas.height - 1, cy))
+  };
+}
+
+function sendMouse(x, y, mask) {
+  if (demo) {
+    demoPointer(x, y, mask);
+    return;
+  }
+  if (rfb && typeof rfb._sendMouse === "function") {
+    rfb._sendMouse(x, y, mask);
+  }
+}
+
+function placeCursor(x, y) {
+  cursor.x = x;
+  cursor.y = y;
+  if (mode === "trackpad") {
+    cursorEl.style.display = "block";
+    const canvas = screen.querySelector("canvas") || demoCanvas;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const px = rect.left + (x / canvas.width) * rect.width;
+    const py = rect.top + (y / canvas.height) * rect.height;
+    cursorEl.style.left = px + "px";
+    cursorEl.style.top = py + "px";
+  } else {
+    cursorEl.style.display = "none";
+  }
+}
+
+const KEYS = {
+  Escape: 0xff1b,
+  Tab: 0xff09,
+  BackSpace: 0xff08,
+  Return: 0xff0d,
+  Delete: 0xffff,
+  Home: 0xff50,
+  End: 0xff57,
+  Page_Up: 0xff55,
+  Page_Down: 0xff56,
+  Left: 0xff51,
+  Up: 0xff52,
+  Right: 0xff53,
+  Down: 0xff54,
+  Control_L: 0xffe3,
+  Alt_L: 0xffe9,
+  Super_L: 0xffeb,
+  F1: 0xffbe, F2: 0xffbf, F3: 0xffc0, F4: 0xffc1,
+  F5: 0xffc2, F6: 0xffc3, F7: 0xffc4, F8: 0xffc5,
+  F9: 0xffc6, F10: 0xffc7, F11: 0xffc8, F12: 0xffc9
+};
+
+const CODES = {
+  Escape: "Escape", Tab: "Tab", BackSpace: "Backspace", Return: "Enter", Delete: "Delete",
+  Home: "Home", End: "End", Page_Up: "PageUp", Page_Down: "PageDown",
+  Left: "ArrowLeft", Up: "ArrowUp", Right: "ArrowRight", Down: "ArrowDown",
+  Control_L: "ControlLeft", Alt_L: "AltLeft", Super_L: "MetaLeft"
+};
+
+function sendKeysym(keysym, code, down) {
+  if (demo) {
+    if (down !== false) demoTypeKey(keysym);
+    return;
+  }
+  if (!rfb) return;
+  if (down === undefined) rfb.sendKey(keysym, code);
+  else rfb.sendKey(keysym, code, down);
+}
+
+function typeText(text) {
+  for (const ch of text) {
+    if (ch === "\n" || ch === "\r") {
+      sendKeysym(KEYS.Return, "Enter", true);
+      sendKeysym(KEYS.Return, "Enter", false);
+      continue;
+    }
+    const codePoint = ch.codePointAt(0);
+    const keysym = codePoint < 0x20 ? codePoint + 0xff00 : codePoint;
+    sendKeysym(keysym, undefined, true);
+    sendKeysym(keysym, undefined, false);
+  }
+}
+
+function connectLive() {
+  if (!wsURL) {
+    setStatus("Missing WebSocket URL");
+    return;
+  }
+  setStatus("Connecting…");
+  rfb = new RFB(screen, wsURL, { shared: true });
+  rfb.scaleViewport = scaleMode === "fit";
+  rfb.resizeSession = false;
+  rfb.showDotCursor = true;
+  rfb.background = "#111827";
+  rfb.addEventListener("connect", () => {
+    setStatus("Connected");
+    post("connected", { name: rfb._fbName || serverName });
+    applyTransform();
+  });
+  rfb.addEventListener("disconnect", (ev) => {
+    const clean = ev.detail && ev.detail.clean;
+    setStatus(clean ? "Disconnected" : "Connection closed");
+    post("disconnected", { clean: !!clean });
+  });
+  rfb.addEventListener("clipboard", (ev) => {
+    remoteClipboard = (ev.detail && ev.detail.text) || "";
+    post("clipboard", { text: remoteClipboard });
+  });
+  rfb.addEventListener("desktopname", (ev) => {
+    post("desktop", { name: ev.detail.name });
+  });
+  rfb.addEventListener("securityfailure", () => setStatus("Security failure"));
+  rfb.addEventListener("credentialsrequired", () => setStatus("VNC password required"));
+}
+
+function setupDemo() {
+  demoCanvas = document.createElement("canvas");
+  const scale = 2;
+  demoCanvas.width = Math.max(800, Math.floor(window.innerWidth * scale));
+  demoCanvas.height = Math.max(600, Math.floor(window.innerHeight * scale));
+  demoCanvas.style.width = "100%";
+  demoCanvas.style.height = "100%";
+  demoCanvas.style.display = "block";
+  demoCanvas.style.objectFit = scaleMode === "fill" ? "cover" : "contain";
+  screen.appendChild(demoCanvas);
+  demoCtx = demoCanvas.getContext("2d");
+  cursor.x = demoCanvas.width * 0.46;
+  cursor.y = demoCanvas.height * 0.55;
+  drawDemo();
+  setStatus("Demo console · Ubuntu 24.04");
+  post("connected", { name: serverName, demo: true });
+  placeCursor(cursor.x, cursor.y);
+}
+
+function drawDemo() {
+  const ctx = demoCtx;
+  const w = demoCanvas.width;
+  const h = demoCanvas.height;
+  const g = ctx.createLinearGradient(0, 0, w, h);
+  g.addColorStop(0, "#2c001e");
+  g.addColorStop(0.45, "#e95420");
+  g.addColorStop(1, "#77216f");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, w, h);
+
+  const bar = Math.max(36, Math.floor(h * 0.045));
+  ctx.fillStyle = "rgba(15, 15, 18, 0.88)";
+  ctx.fillRect(0, 0, w, bar);
+  ctx.fillStyle = "#f5f5f5";
+  ctx.font = `${Math.floor(bar * 0.42)}px -apple-system, Ubuntu, sans-serif`;
+  ctx.fillText("Activities", 16, bar * 0.68);
+  ctx.fillStyle = "#fbbf24";
+  ctx.fillText(serverName + "  ·  Ubuntu 24.04 LTS  ·  iad2", w * 0.22, bar * 0.68);
+  ctx.fillStyle = "#e5e7eb";
+  const clock = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  ctx.fillText(clock, w - 90, bar * 0.68);
+
+  const tx = w * 0.05;
+  const ty = h * 0.16;
+  const tw = w * 0.90;
+  const th = h * 0.52;
+  const mono = Math.max(11, Math.floor(tw / 62));
+  roundRect(ctx, tx, ty, tw, th, 16, "#1b1b1d");
+  ctx.fillStyle = "#2a2a2d";
+  ctx.fillRect(tx, ty, tw, bar);
+  ctx.fillStyle = "#f8fafc";
+  ctx.font = `${Math.floor(bar * 0.38)}px -apple-system, Ubuntu, sans-serif`;
+  ctx.fillText("ubuntu@" + serverName + ": ~", tx + 18, ty + bar * 0.66);
+  const dots = [tw - 70, tw - 46, tw - 22];
+  ["#ef4444", "#f59e0b", "#22c55e"].forEach((color, index) => {
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(tx + dots[index], ty + bar * 0.5, 6, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.font = `${mono}px ui-monospace, Menlo, monospace`;
+  let y = ty + bar + Math.floor(mono * 1.4);
+  const lineH = Math.floor(mono * 1.35);
+  const visible = demoLines.slice(-18);
+  for (const line of visible) {
+    ctx.fillStyle = "#d1d5db";
+    ctx.fillText(line, tx + 18, y);
+    y += lineH;
+  }
+  ctx.fillStyle = "#86efac";
+  ctx.fillText(demoPrompt + demoBuffer + "█", tx + 18, y);
+
+  const dockY = h * 0.74;
+  roundRect(ctx, w / 2 - 190, dockY, 380, bar + 6, 16, "rgba(20,20,22,0.92)");
+  ctx.fillStyle = "#e5e7eb";
+  ctx.font = `${Math.floor(bar * 0.36)}px -apple-system, sans-serif`;
+  ctx.fillText("Files     Terminal     Firefox     Settings", w / 2 - 160, dockY + bar * 0.68);
+}
+
+function roundRect(ctx, x, y, w, h, r, fill) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+  ctx.fillStyle = fill;
+  ctx.fill();
+}
+
+function demoTypeKey(keysym) {
+  if (keysym === KEYS.Return) {
+    demoLines.push(demoPrompt + demoBuffer);
+    const cmd = demoBuffer.trim();
+    if (cmd === "uname -a") {
+      demoLines.push(`Linux ${serverName} 6.8.0-51-generic #52-Ubuntu SMP x86_64 GNU/Linux`);
+    } else if (cmd === "whoami") {
+      demoLines.push("ubuntu");
+    } else if (cmd === "clear") {
+      demoLines = [];
+    } else if (cmd.length) {
+      demoLines.push(`bash: ${cmd.split(" ")[0]}: command not found`);
+    }
+    demoBuffer = "";
+  } else if (keysym === KEYS.BackSpace) {
+    demoBuffer = demoBuffer.slice(0, -1);
+  } else if (keysym >= 32 && keysym < 127) {
+    demoBuffer += String.fromCharCode(keysym);
+  }
+  drawDemo();
+}
+
+function demoPointer(x, y, mask) {
+  placeCursor(x, y);
+  if (mask & 1) {
+    demoLines.push(`[click] left at ${Math.round(x)}, ${Math.round(y)}`);
+    drawDemo();
+  } else if (mask & 4) {
+    demoLines.push(`[click] right at ${Math.round(x)}, ${Math.round(y)}`);
+    drawDemo();
+  }
+}
+
+function refit() {
+  if (demo && demoCanvas) {
+    demoCanvas.style.objectFit = scaleMode === "fill" ? "cover" : (scaleMode === "native" ? "none" : "contain");
+  }
+  applyTransform();
+  if (mode === "trackpad") placeCursor(cursor.x, cursor.y);
+}
+
+let activeTouches = new Map();
+let gesture = null;
+
+screen.addEventListener("touchstart", (ev) => {
+  ev.preventDefault();
+  for (const t of ev.changedTouches) activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY, startX: t.clientX, startY: t.clientY });
+  beginGesture(ev);
+}, { passive: false });
+
+screen.addEventListener("touchmove", (ev) => {
+  ev.preventDefault();
+  for (const t of ev.changedTouches) {
+    const prev = activeTouches.get(t.identifier) || { x: t.clientX, y: t.clientY, startX: t.clientX, startY: t.clientY };
+    activeTouches.set(t.identifier, { x: t.clientX, y: t.clientY, startX: prev.startX, startY: prev.startY });
+  }
+  moveGesture(ev);
+}, { passive: false });
+
+screen.addEventListener("touchend", (ev) => {
+  ev.preventDefault();
+  endGesture(ev);
+  for (const t of ev.changedTouches) activeTouches.delete(t.identifier);
+}, { passive: false });
+
+screen.addEventListener("touchcancel", (ev) => {
+  buttonMask = dragLock ? 1 : 0;
+  sendMouse(cursor.x, cursor.y, buttonMask);
+  for (const t of ev.changedTouches) activeTouches.delete(t.identifier);
+}, { passive: false });
+
+function beginGesture(ev) {
+  const count = ev.touches.length;
+  const now = Date.now();
+  if (mode === "touch") {
+    if (count === 1) {
+      const p = canvasPoint(ev.touches[0].clientX, ev.touches[0].clientY);
+      gesture = { kind: "touch", x: p.x, y: p.y, moved: false, start: now, long: false };
+      gesture.timer = setTimeout(() => {
+        if (gesture && !gesture.moved) {
+          gesture.long = true;
+          buttonMask = 4;
+          sendMouse(gesture.x, gesture.y, 4);
+          setTimeout(() => sendMouse(gesture.x, gesture.y, 0), 40);
+          buttonMask = 0;
+        }
+      }, 450);
+    } else if (count === 2) {
+      clearTimeout(gesture && gesture.timer);
+      const a = ev.touches[0];
+      const b = ev.touches[1];
+      gesture = { kind: "pinch", dist: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: userZoom };
+    }
+  } else {
+    if (count === 1) {
+      const double = now - lastTap < 280;
+      gesture = { kind: double && !dragLock ? "drag" : "glide", lastX: ev.touches[0].clientX, lastY: ev.touches[0].clientY, moved: false };
+      if (double) {
+        dragLock = true;
+        buttonMask = 1;
+        sendMouse(cursor.x, cursor.y, 1);
+      }
+    } else if (count === 2) {
+      gesture = { kind: "scroll", lastY: (ev.touches[0].clientY + ev.touches[1].clientY) / 2, moved: false };
+    }
+  }
+}
+
+function moveGesture(ev) {
+  if (!gesture) return;
+  if (mode === "touch" && gesture.kind === "touch" && ev.touches.length === 1) {
+    const p = canvasPoint(ev.touches[0].clientX, ev.touches[0].clientY);
+    if (Math.hypot(p.x - gesture.x, p.y - gesture.y) > 6) {
+      gesture.moved = true;
+      if (!pointerDown) {
+        pointerDown = true;
+        buttonMask = 1;
+        sendMouse(gesture.x, gesture.y, 1);
+      }
+    }
+    gesture.x = p.x;
+    gesture.y = p.y;
+    if (gesture.moved) sendMouse(p.x, p.y, buttonMask);
+  } else if (mode === "touch" && gesture.kind === "pinch" && ev.touches.length === 2) {
+    const a = ev.touches[0];
+    const b = ev.touches[1];
+    const dist = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    userZoom = Math.max(0.5, Math.min(4, gesture.zoom * (dist / Math.max(gesture.dist, 1))));
+    applyTransform();
+  } else if (mode === "trackpad" && (gesture.kind === "glide" || gesture.kind === "drag") && ev.touches.length === 1) {
+    const t = ev.touches[0];
+    const dx = (t.clientX - gesture.lastX) * sensitivity * 2.2;
+    const dy = (t.clientY - gesture.lastY) * sensitivity * 2.2;
+    if (Math.hypot(dx, dy) > 1.2) gesture.moved = true;
+    gesture.lastX = t.clientX;
+    gesture.lastY = t.clientY;
+    const canvas = screen.querySelector("canvas") || demoCanvas;
+    const maxX = canvas ? canvas.width - 1 : 1279;
+    const maxY = canvas ? canvas.height - 1 : 799;
+    cursor.x = Math.max(0, Math.min(maxX, cursor.x + dx));
+    cursor.y = Math.max(0, Math.min(maxY, cursor.y + dy));
+    placeCursor(cursor.x, cursor.y);
+    sendMouse(cursor.x, cursor.y, dragLock ? 1 : buttonMask);
+  } else if (mode === "trackpad" && gesture.kind === "scroll" && ev.touches.length === 2) {
+    const y = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+    const dy = gesture.lastY - y;
+    gesture.lastY = y;
+    if (Math.abs(dy) > 4) {
+      gesture.moved = true;
+      const mask = dy > 0 ? 8 : 16;
+      sendMouse(cursor.x, cursor.y, mask);
+      sendMouse(cursor.x, cursor.y, 0);
+    }
+  }
+}
+
+function endGesture(ev) {
+  if (!gesture) return;
+  clearTimeout(gesture.timer);
+  if (mode === "touch" && gesture.kind === "touch") {
+    if (pointerDown) {
+      pointerDown = false;
+      buttonMask = 0;
+      sendMouse(gesture.x, gesture.y, 0);
+    } else if (!gesture.long && !gesture.moved) {
+      sendMouse(gesture.x, gesture.y, 1);
+      setTimeout(() => sendMouse(gesture.x, gesture.y, 0), 30);
+    }
+  }
+  if (mode === "trackpad" && gesture.kind === "glide" && !gesture.moved && ev.touches.length === 0 && activeTouches.size <= 1) {
+    const now = Date.now();
+    if (ev.changedTouches.length === 1 && activeTouches.size === 0) {
+      sendMouse(cursor.x, cursor.y, 1);
+      setTimeout(() => sendMouse(cursor.x, cursor.y, 0), 30);
+      lastTap = now;
+    }
+  }
+  if (mode === "trackpad" && ev.changedTouches.length >= 1 && activeTouches.size === 0 && gesture.kind === "scroll" && !gesture.moved) {
+    sendMouse(cursor.x, cursor.y, 4);
+    setTimeout(() => sendMouse(cursor.x, cursor.y, 0), 30);
+  }
+  if (mode === "trackpad" && gesture.kind === "drag" && dragLock && gesture.moved === false) {
+    dragLock = false;
+    buttonMask = 0;
+    sendMouse(cursor.x, cursor.y, 0);
+  }
+  if (activeTouches.size === 0) gesture = null;
+}
+
+kb.addEventListener("keydown", (ev) => {
+  ev.preventDefault();
+  if (ev.key === "Enter") sendKeysym(KEYS.Return, "Enter", true);
+  else if (ev.key === "Backspace") sendKeysym(KEYS.BackSpace, "Backspace", true);
+  else if (ev.key === "Tab") sendKeysym(KEYS.Tab, "Tab", true);
+  else if (ev.key === "Escape") sendKeysym(KEYS.Escape, "Escape", true);
+  else if (ev.key.length === 1) typeText(ev.key);
+});
+kb.addEventListener("keyup", (ev) => {
+  ev.preventDefault();
+  if (ev.key === "Enter") sendKeysym(KEYS.Return, "Enter", false);
+  else if (ev.key === "Backspace") sendKeysym(KEYS.BackSpace, "Backspace", false);
+});
+
+window.DC = {
+  setMode(next) {
+    mode = next;
+    cursorEl.style.display = next === "trackpad" ? "block" : "none";
+    if (next === "trackpad") placeCursor(cursor.x, cursor.y);
+    post("mode", { mode: next });
+  },
+  setScale(next) {
+    scaleMode = next;
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    refit();
+  },
+  resetZoom() {
+    userZoom = 1;
+    panX = 0;
+    panY = 0;
+    refit();
+  },
+  setSensitivity(value) { sensitivity = Number(value) || 1; },
+  refit,
+  pasteClipboard(text) {
+    if (demo) {
+      typeText(text);
+      remoteClipboard = text;
+      return;
+    }
+    if (rfb) rfb.clipboardPasteFrom(text);
+  },
+  requestRemoteClipboard() {
+    post("clipboard", { text: remoteClipboard });
+    return remoteClipboard;
+  },
+  typeClipboard(text) { typeText(text); },
+  sendNamedKey(name, down) {
+    const keysym = KEYS[name];
+    if (!keysym) return;
+    sendKeysym(keysym, CODES[name], down);
+  },
+  ctrlAltDel() {
+    sendKeysym(KEYS.Control_L, "ControlLeft", true);
+    sendKeysym(KEYS.Alt_L, "AltLeft", true);
+    sendKeysym(KEYS.Delete, "Delete", true);
+    sendKeysym(KEYS.Delete, "Delete", false);
+    sendKeysym(KEYS.Alt_L, "AltLeft", false);
+    sendKeysym(KEYS.Control_L, "ControlLeft", false);
+  },
+  focusKeyboard() { kb.focus(); },
+  blurKeyboard() { kb.blur(); }
+};
+
+window.addEventListener("resize", () => refit());
+
+if (demo) setupDemo();
+else connectLive();
+window.DC.setMode(initialMode);
+window.DC.setScale(initialScale);

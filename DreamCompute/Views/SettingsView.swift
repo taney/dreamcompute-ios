@@ -1,0 +1,92 @@
+import SwiftUI
+
+struct SettingsView: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Appearance") {
+                    Picker("Appearance", selection: $model.settings.appearance) {
+                        ForEach(AppearancePreference.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Default is Auto, following the system appearance.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Display Zoom") {
+                    Picker("Display Zoom", selection: $model.settings.displayZoom) {
+                        ForEach(DisplayZoomPreference.allCases) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    Text("Small, Normal, or Large type. Default is Normal.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
+                Section("Console") {
+                    VStack(alignment: .leading) {
+                        Text("Trackpad Sensitivity")
+                        Slider(value: $model.settings.trackpadSensitivity, in: 0.4...2.4, step: 0.05)
+                        Text(String(format: "%.2f×", model.settings.trackpadSensitivity))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Picker("Default VNC Scaling", selection: $model.settings.defaultScale) {
+                        ForEach(VNCScaleMode.allCases) { mode in
+                            Text(mode == .native ? "1:1 Native" : mode.title).tag(mode)
+                        }
+                    }
+                    Picker("Pointer", selection: $model.settings.pointerMode) {
+                        ForEach(PointerMode.allCases) { mode in
+                            Text(mode.title).tag(mode)
+                        }
+                    }
+                }
+
+                Section("Account") {
+                    LabeledContent("Region", value: "iad2")
+                    LabeledContent("Keystone", value: model.endpoint.keystoneURL)
+                    if let project = model.selectedProject {
+                        LabeledContent("Project", value: project.name)
+                    }
+                    if model.isDemo {
+                        LabeledContent("Mode", value: "Demo")
+                    }
+                }
+
+                Section {
+                    Button("Open Horizon Web") { model.showHorizon = true }
+                    Button("Sign Out", role: .destructive) {
+                        model.signOut()
+                        dismiss()
+                    }
+                }
+
+                Section {
+                    LabeledContent("Version", value: "1.0.0 (1)")
+                    LabeledContent("Bundle", value: "co.taney.dreamcompute")
+                }
+            }
+            .navigationTitle("Settings")
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") {
+                        model.persistSettings()
+                        dismiss()
+                    }
+                }
+            }
+            .onChange(of: model.settings) { _, _ in
+                model.persistSettings()
+            }
+        }
+    }
+}
