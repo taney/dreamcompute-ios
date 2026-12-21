@@ -771,10 +771,9 @@ final class ConsoleKeyboardSessionTests: XCTestCase {
         XCTAssertTrue(session.usesStatelessToggle)
 
         let led = RFBQEMULedStateRect.parse(encoding: -261, payload: Data([0x04]))!
-        let reset = session.handleLED(QEMULedState(raw: led))
-        XCTAssertEqual(reset, ConsoleKeyboardSession.capsLockPulse())
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: led)))
         XCTAssertTrue(session.indicatorOn)
-        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x04)))
 
         session.beginConnection()
         XCTAssertFalse(session.indicatorOn)
@@ -788,22 +787,86 @@ final class ConsoleKeyboardSessionTests: XCTestCase {
     func testInitialCapsLockLEDResetsOnce() {
         var session = ConsoleCapsLockController()
         session.beginConnection()
-        let first = session.handleLED(QEMULedState(raw: 0x04))
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)))
         XCTAssertEqual(
-            RFBKeyEvent.packets(for: first),
+            [
+                ConsoleCapsLockWire.frame(down: true, extended: false),
+                ConsoleCapsLockWire.frame(down: false, extended: false)
+            ],
             [
                 Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5]),
                 Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5])
             ]
         )
         XCTAssertEqual(session.remoteCapsLock, true)
-        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
-        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x00)).isEmpty)
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x04)))
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x00)))
         XCTAssertEqual(session.remoteCapsLock, false)
+        XCTAssertFalse(session.beginFallbackRetry())
 
         session.beginConnection()
-        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x00)).isEmpty)
-        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x00)))
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x04)))
+    }
+
+    func testCapsLockPulseFramesHoldAndShiftRelease() async {
+        XCTAssertEqual(ConsoleCapsLockWire.holdNanoseconds, 50_000_000)
+        XCTAssertEqual(
+            ConsoleCapsLockWire.frame(down: true, extended: true),
+            Data([0xFF, 0x00, 0x00, 0x01, 0x00, 0x00, 0xFF, 0xE5, 0x00, 0x00, 0x00, 0x3A])
+        )
+        XCTAssertEqual(
+            ConsoleCapsLockWire.frame(down: false, extended: true),
+            Data([0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5, 0x00, 0x00, 0x00, 0x3A])
+        )
+        XCTAssertEqual(
+            ConsoleCapsLockWire.frame(down: true, extended: false),
+            Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5])
+        )
+        XCTAssertEqual(
+            ConsoleCapsLockWire.frame(down: false, extended: false),
+            Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5])
+        )
+
+        var frames: [Data] = []
+        var downAt: UInt64 = 0
+        var upAt: UInt64 = 0
+        let held = await ConsoleCapsLockPulseRunner.send(extended: true, releaseShift: true) { frame in
+            frames.append(frame)
+            if frame == ConsoleCapsLockWire.frame(down: true, extended: true) {
+                downAt = DispatchTime.now().uptimeNanoseconds
+            }
+            if frame == ConsoleCapsLockWire.frame(down: false, extended: true) {
+                upAt = DispatchTime.now().uptimeNanoseconds
+            }
+        }
+        XCTAssertEqual(
+            frames,
+            [
+                ConsoleCapsLockWire.shiftReleaseFrame(extended: true),
+                ConsoleCapsLockWire.frame(down: true, extended: true),
+                ConsoleCapsLockWire.frame(down: false, extended: true)
+            ]
+        )
+        XCTAssertGreaterThanOrEqual(held, 45_000_000)
+        XCTAssertGreaterThanOrEqual(upAt &- downAt, 45_000_000)
+        XCTAssertNotEqual(frames[1], frames[2])
+    }
+
+    func testCapsLockAutoResetRetriesOnceThenStopsWhenLEDClears() {
+        XCTAssertEqual(ConsoleCapsLockWire.autoResetDelayNanoseconds, 150_000_000)
+        XCTAssertEqual(ConsoleCapsLockWire.retryDelayNanoseconds, 350_000_000)
+
+        var session = ConsoleCapsLockController()
+        session.beginConnection()
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)))
+        XCTAssertTrue(session.beginFallbackRetry())
+        XCTAssertFalse(session.beginFallbackRetry())
+
+        session.beginConnection()
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)))
+        XCTAssertFalse(session.handleLED(QEMULedState(raw: 0x00)))
+        XCTAssertFalse(session.beginFallbackRetry())
     }
 
     func testModifierReleaseSequenceOnConnect() {

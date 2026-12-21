@@ -365,7 +365,11 @@ struct ConsoleView: View {
                 stickyCompact(.alt, title: "Alt")
                 stickyCompact(.shift, title: "⇧")
                 Button {
-                    controller.tapCapsLock()
+                    let shiftHeld = sticky.contains(.shift)
+                    if shiftHeld {
+                        sticky.remove(.shift)
+                    }
+                    controller.tapCapsLock(shiftHeld: shiftHeld)
                 } label: {
                     Text("Caps")
                         .font(.caption.weight(.semibold))
@@ -637,6 +641,8 @@ final class ConsoleController: ObservableObject {
     private var pendingStrokes: [RFBKeyStroke] = []
     private var sendingKeys = false
     private var capsLock = ConsoleCapsLockController()
+    private var capsWork: Task<Void, Never>?
+    private var capsResetGeneration = 0
     private(set) var supportsQemuExtendedKeyEvent = false
     let viewportDriver = ConsoleViewportDriver()
 
@@ -733,6 +739,9 @@ final class ConsoleController: ObservableObject {
     }
 
     func endKeyboardSession() {
+        capsResetGeneration += 1
+        capsWork?.cancel()
+        capsWork = nil
         capsLock.beginConnection()
         supportsQemuExtendedKeyEvent = false
         onCapsLock?(nil)
@@ -743,13 +752,71 @@ final class ConsoleController: ObservableObject {
     }
 
     func handleLED(bitmask: UInt8) {
-        let strokes = capsLock.handleLED(QEMULedState(raw: bitmask))
+        let shouldReset = capsLock.handleLED(QEMULedState(raw: bitmask))
         onCapsLock?(capsLock.remoteCapsLock)
-        sendStrokes(strokes)
+        if capsLock.remoteCapsLock != true {
+            capsResetGeneration += 1
+        }
+        if shouldReset {
+            scheduleCapsLockAutoReset()
+        }
     }
 
-    func tapCapsLock() {
-        sendStrokes(ConsoleKeyboardSession.capsLockPulse())
+    func tapCapsLock(shiftHeld: Bool = false) {
+        enqueueCapsWork { [weak self] in
+            guard let self else { return }
+            await self.sendHeldCapsLockPulse(releaseShift: shiftHeld, extended: nil)
+        }
+    }
+
+    private func scheduleCapsLockAutoReset() {
+        let generation = capsResetGeneration
+        enqueueCapsWork { [weak self] in
+            guard let self else { return }
+            let started = DispatchTime.now().uptimeNanoseconds
+            try? await Task.sleep(nanoseconds: ConsoleCapsLockWire.autoResetDelayNanoseconds)
+            guard !Task.isCancelled, generation == self.capsResetGeneration else { return }
+            guard self.capsLock.remoteCapsLock == true else { return }
+            let usedExtended = await self.sendHeldCapsLockPulse(releaseShift: true, extended: nil)
+            let elapsed = DispatchTime.now().uptimeNanoseconds &- started
+            if elapsed < ConsoleCapsLockWire.retryDelayNanoseconds {
+                try? await Task.sleep(nanoseconds: ConsoleCapsLockWire.retryDelayNanoseconds - elapsed)
+            }
+            guard !Task.isCancelled, generation == self.capsResetGeneration else { return }
+            guard self.capsLock.beginFallbackRetry() else { return }
+            await self.sendHeldCapsLockPulse(releaseShift: true, extended: !usedExtended)
+        }
+    }
+
+    /// Sends one Caps Lock pulse. `extended == nil` uses the encoding the server acknowledged.
+    @discardableResult
+    private func sendHeldCapsLockPulse(releaseShift: Bool, extended: Bool?) async -> Bool {
+        let useExtended = extended ?? supportsQemuExtendedKeyEvent
+        if canSendNativeKeys {
+            await ConsoleCapsLockPulseRunner.send(
+                extended: useExtended,
+                releaseShift: releaseShift
+            ) { [weak self] frame in
+                self?.socketSession?.send(frame)
+            }
+        } else {
+            if releaseShift {
+                eval("window.DC && window.DC.sendNamedKey('Shift_L', false)")
+            }
+            eval("window.DC && window.DC.sendNamedKey('Caps_Lock', true)")
+            try? await Task.sleep(nanoseconds: ConsoleCapsLockWire.holdNanoseconds)
+            eval("window.DC && window.DC.sendNamedKey('Caps_Lock', false)")
+        }
+        return useExtended
+    }
+
+    private func enqueueCapsWork(_ work: @escaping @MainActor () async -> Void) {
+        let previous = capsWork
+        capsWork = Task { @MainActor in
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            await work()
+        }
     }
 
     func releaseRemoteModifiers() {
