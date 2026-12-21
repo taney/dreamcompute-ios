@@ -3,14 +3,14 @@
 Native SwiftUI iOS 17+ client for DreamHost DreamCompute (OpenStack) Ubuntu cloud servers, with a built-in noVNC hypervisor console.
 
 - Bundle ID: `co.taney.dreamcompute`
-- Version: `1.0.5` (build `6`)
+- Version: `1.0.6` (build `7`)
 - Default Keystone: `https://iad2.dreamcompute.com:5000/v3`
 
 ## Features
 
 - Keystone v3 username/password auth, project discovery, and Nova catalog lookup
 - Instances dashboard with power actions, console log, and one-tap Open Console
-- In-app noVNC console with a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, clipboard, Touch and Trackpad modes, a native iOS keyboard, an accessory keyboard bar with Scroll and Shift+PgUp/PgDn, and a Web Fallback to Nova's raw console URL
+- In-app noVNC console with a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, copy from the console with Live Text and OCR, paste into tty and GUI sessions, Caps Lock reset from QEMU LED state, Touch and Trackpad modes, a native iOS keyboard, an accessory keyboard bar with Scroll and Shift+PgUp/PgDn, and a Web Fallback to Nova's raw console URL
 - Demo mode for UI exploration without live credentials
 - Adaptive layout for compact iPhone and unfolded iPhone Duo widths
 

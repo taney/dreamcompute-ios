@@ -11,8 +11,16 @@ struct ConsoleView: View {
     @State private var pointer: PointerMode
     @State private var showKeyboardBar = true
     @State private var showClipboard = false
+    @State private var showCopySheet = false
+    @State private var copyImage: UIImage?
+    @State private var recognizedText = ""
+    @State private var isRecognizing = false
     @State private var clipboardText = ""
     @State private var remoteClipboard = ""
+    @State private var showRemoteClipboardPill = false
+    @State private var remoteCapsLock: Bool?
+    @State private var toast: String?
+    @State private var toastTask: Task<Void, Never>?
     @State private var useRawHorizon = false
     @State private var status = "Starting console…"
     @State private var sticky: Set<StickyModifier> = []
@@ -39,11 +47,59 @@ struct ConsoleView: View {
                 isActive: isKeyboardActive,
                 onInsert: { controller.insertTypedText($0) },
                 onDelete: { controller.deleteBackward() },
-                onDismiss: { isKeyboardActive = false }
+                onDismiss: {
+                    isKeyboardActive = false
+                    sticky.removeAll()
+                    controller.releaseRemoteModifiers()
+                }
             )
             .frame(width: 1, height: 1)
             .opacity(0.01)
             .allowsHitTesting(false)
+
+            if showRemoteClipboardPill {
+                VStack {
+                    Spacer()
+                    Button {
+                        UIPasteboard.general.string = remoteClipboard
+                        showRemoteClipboardPill = false
+                        showToast("Copied remote clipboard")
+                    } label: {
+                        Text("Remote clipboard received — Tap to Copy")
+                            .font(.caption.weight(.semibold))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.black.opacity(0.78), in: Capsule())
+                            .foregroundStyle(.white)
+                    }
+                    .padding(.bottom, 108)
+                }
+            }
+
+            if let toast {
+                VStack {
+                    Spacer()
+                    Text(toast)
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 8)
+                        .background(.black.opacity(0.78), in: Capsule())
+                        .foregroundStyle(.white)
+                        .padding(.bottom, 64)
+                }
+                .allowsHitTesting(false)
+            }
+        }
+        .sheet(isPresented: $showCopySheet) {
+            ConsoleCopySheet(
+                image: $copyImage,
+                recognizedText: $recognizedText,
+                isRecognizing: $isRecognizing,
+                onCopyAll: {
+                    UIPasteboard.general.string = recognizedText
+                    showToast("Copied \(recognizedText.count) chars")
+                }
+            )
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             topHUD
@@ -94,7 +150,12 @@ struct ConsoleView: View {
             pointer = model.settings.pointerMode
             scale = model.settings.defaultScale
             controller.onStatus = { status = $0 }
-            controller.onClipboard = { remoteClipboard = $0 }
+            controller.onClipboard = { text in
+                remoteClipboard = text
+                showRemoteClipboardPill = !text.isEmpty
+            }
+            controller.onCapsLock = { remoteCapsLock = $0 }
+            controller.onKeyboardReset = { sticky.removeAll() }
             controller.setMode(pointer.rawValue)
             controller.setScale(scale.rawValue)
             controller.setSensitivity(model.settings.trackpadSensitivity)
@@ -229,6 +290,8 @@ struct ConsoleView: View {
                         scale = .fit
                         controller.resetZoom()
                     }
+                    Button("Copy") { beginCopyFromConsole() }
+                    Button("Paste") { pasteFromClipboard() }
                 }
                 if model.consoleSession?.originalURL != nil {
                     Button(useRawHorizon ? "Bundled Console" : "Web Fallback") {
@@ -268,7 +331,8 @@ struct ConsoleView: View {
                 Button("Paste / Sync") {
                     let text = clipboardText.isEmpty ? (UIPasteboard.general.string ?? "") : clipboardText
                     clipboardText = text
-                    controller.pasteClipboard(text)
+                    let count = controller.pasteClipboard(text)
+                    showToast(count == 0 ? "Clipboard is empty" : "Pasted \(count) chars")
                 }
                 Button("Copy Remote") {
                     controller.requestRemoteClipboard()
@@ -301,6 +365,17 @@ struct ConsoleView: View {
                 stickyCompact(.alt, title: "Alt")
                 stickyCompact(.shift, title: "⇧")
                 Button {
+                    controller.tapCapsLock()
+                } label: {
+                    Text("Caps")
+                        .font(.caption.weight(.semibold))
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 32)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(remoteCapsLock == true ? Color.orange : Color.white.opacity(0.18))
+                .accessibilityLabel(remoteCapsLock == true ? "Caps Lock on" : "Caps Lock")
+                Button {
                     scrollMode.toggle()
                 } label: {
                     HStack(spacing: 4) {
@@ -318,7 +393,8 @@ struct ConsoleView: View {
                 compactKey("↓") { send("Down") }
                 compactKey("←") { send("Left") }
                 compactKey("→") { send("Right") }
-                compactKey("Paste") { showClipboard.toggle() }
+                compactKey("Copy") { beginCopyFromConsole() }
+                compactKey("Paste") { pasteFromClipboard() }
                 compactKey("Type") {
                     let text = clipboardText.isEmpty ? (UIPasteboard.general.string ?? "") : clipboardText
                     controller.typeClipboard(text)
@@ -497,6 +573,43 @@ struct ConsoleView: View {
     private func hideKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
+
+    private func pasteFromClipboard() {
+        let text = UIPasteboard.general.string ?? ""
+        let count = controller.pasteClipboard(text)
+        if count == 0 {
+            showToast("Clipboard is empty")
+        } else {
+            showToast("Pasted \(count) chars")
+        }
+    }
+
+    private func beginCopyFromConsole() {
+        isRecognizing = true
+        recognizedText = ""
+        copyImage = nil
+        showCopySheet = true
+        Task { @MainActor in
+            let image = await controller.captureFramebuffer()
+            copyImage = image
+            if let image {
+                recognizedText = await ConsoleTextRecognition.recognize(image)
+            } else {
+                recognizedText = ""
+            }
+            isRecognizing = false
+        }
+    }
+
+    private func showToast(_ text: String) {
+        toastTask?.cancel()
+        toast = text
+        toastTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_600_000_000)
+            guard !Task.isCancelled else { return }
+            toast = nil
+        }
+    }
 }
 
 enum StickyModifier: Hashable {
@@ -519,8 +632,11 @@ final class ConsoleController: ObservableObject {
     var useFallback = false
     var onStatus: ((String) -> Void)?
     var onClipboard: ((String) -> Void)?
+    var onCapsLock: ((Bool?) -> Void)?
+    var onKeyboardReset: (() -> Void)?
     private var pendingStrokes: [RFBKeyStroke] = []
     private var sendingKeys = false
+    private var capsLock = ConsoleCapsLockController()
     let viewportDriver = ConsoleViewportDriver()
 
     func setMode(_ mode: String) { eval("window.DC && window.DC.setMode('\(mode)')") }
@@ -547,10 +663,18 @@ final class ConsoleController: ObservableObject {
     func scrollWheel(up: Bool) {
         eval("window.DC && window.DC.scrollWheel(\(up ? "true" : "false"))")
     }
-    func pasteClipboard(_ text: String) {
-        insertTypedText(text)
+    func pasteClipboard(_ text: String) -> Int {
+        let normalized = ConsolePasteText.normalize(text)
+        guard !normalized.isEmpty else { return 0 }
+        if canSendNativeKeys {
+            socketSession?.send(RFBClientCutText.packet(text: normalized))
+            insertTypedText(normalized)
+        } else {
+            eval("window.DC && window.DC.pasteClipboard(\(jsString(normalized)))")
+        }
+        return normalized.count
     }
-    func typeClipboard(_ text: String) { insertTypedText(text) }
+    func typeClipboard(_ text: String) { insertTypedText(ConsolePasteText.normalize(text)) }
     func requestRemoteClipboard() { eval("window.DC && window.DC.requestRemoteClipboard()") }
     func ctrlAltDel() {
         if canSendNativeKeys {
@@ -591,6 +715,111 @@ final class ConsoleController: ObservableObject {
     func deleteBackward() {
         sendNamedKey("BackSpace", down: true)
         sendNamedKey("BackSpace", down: false)
+    }
+
+    func prepareKeyboardSession() {
+        capsLock.beginConnection()
+        onCapsLock?(nil)
+        releaseRemoteModifiers()
+        onKeyboardReset?()
+    }
+
+    func handleLED(bitmask: UInt8) {
+        let strokes = capsLock.handleLED(QEMULedState(raw: bitmask))
+        onCapsLock?(capsLock.remoteCapsLock)
+        sendStrokes(strokes)
+    }
+
+    func tapCapsLock() {
+        sendStrokes(ConsoleKeyboardSession.capsLockPulse())
+    }
+
+    func releaseRemoteModifiers() {
+        sendStrokes(ConsoleKeyboardSession.modifierReleaseStrokes())
+    }
+
+    @MainActor
+    func captureFramebuffer() async -> UIImage? {
+        guard let webView else { return nil }
+        for _ in 0..<16 {
+            if let image = await readCanvasFramebuffer(from: webView) {
+                return image
+            }
+            try? await Task.sleep(nanoseconds: 120_000_000)
+        }
+        return await withCheckedContinuation { continuation in
+            webView.takeSnapshot(with: nil) { image, _ in
+                continuation.resume(returning: image)
+            }
+        }
+    }
+
+    @MainActor
+    private func readCanvasFramebuffer(from webView: WKWebView) async -> UIImage? {
+        let length = await evaluateInt(webView, "window.DC && window.DC.captureFramebuffer ? window.DC.captureFramebuffer() : 0")
+        guard length > 32 else { return nil }
+        var dataURL = ""
+        dataURL.reserveCapacity(length)
+        let chunkSize = 24_000
+        var offset = 0
+        while offset < length {
+            let chunk = await evaluateString(
+                webView,
+                "window.DC && window.DC.captureFramebufferChunk ? window.DC.captureFramebufferChunk(\(offset), \(chunkSize)) : ''"
+            )
+            guard !chunk.isEmpty else { return nil }
+            dataURL += chunk
+            offset += chunk.count
+        }
+        guard dataURL.hasPrefix("data:image"), let comma = dataURL.firstIndex(of: ",") else { return nil }
+        let encoded = String(dataURL[dataURL.index(after: comma)...])
+        guard let data = Data(base64Encoded: encoded, options: [.ignoreUnknownCharacters]) else { return nil }
+        return UIImage(data: data)
+    }
+
+    @MainActor
+    private func evaluateString(_ webView: WKWebView, _ script: String) async -> String {
+        await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(script) { result, _ in
+                continuation.resume(returning: result as? String ?? "")
+            }
+        }
+    }
+
+    @MainActor
+    private func evaluateInt(_ webView: WKWebView, _ script: String) async -> Int {
+        await withCheckedContinuation { continuation in
+            webView.evaluateJavaScript(script) { result, _ in
+                if let number = result as? NSNumber {
+                    continuation.resume(returning: number.intValue)
+                } else if let value = result as? Int {
+                    continuation.resume(returning: value)
+                } else {
+                    continuation.resume(returning: 0)
+                }
+            }
+        }
+    }
+
+    private func sendStrokes(_ strokes: [RFBKeyStroke]) {
+        guard !strokes.isEmpty else { return }
+        if canSendNativeKeys {
+            enqueue(strokes)
+            return
+        }
+        for stroke in strokes {
+            let name: String
+            switch stroke.keysym {
+            case ConsoleKeyboardSession.capsLock: name = "Caps_Lock"
+            case ConsoleKeyboardSession.shiftL: name = "Shift_L"
+            case ConsoleKeyboardSession.shiftR: name = "Shift_R"
+            case ConsoleKeyboardSession.controlL: name = "Control_L"
+            case ConsoleKeyboardSession.altL: name = "Alt_L"
+            case ConsoleKeyboardSession.superL: name = "Super_L"
+            default: continue
+            }
+            eval("window.DC && window.DC.sendNamedKey('\(name)', \(stroke.down ? "true" : "false"))")
+        }
     }
 
     private var canSendNativeKeys: Bool {
@@ -773,6 +1002,10 @@ struct ConsoleWebView: UIViewRepresentable {
                     self.controller.viewportDriver.updateFramebuffer(width: width, height: height)
                 case "connected":
                     self.controller.onStatus?("Connected")
+                    self.controller.prepareKeyboardSession()
+                case "ledstate":
+                    let raw = (body["ledState"] as? NSNumber)?.uint8Value ?? 0
+                    self.controller.handleLED(bitmask: raw)
                 case "disconnected":
                     self.controller.onStatus?(body["text"] as? String ?? "Disconnected")
                 case "wsConnect":

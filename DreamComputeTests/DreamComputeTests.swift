@@ -643,3 +643,74 @@ final class RFBPointerEventTests: XCTestCase {
         )
     }
 }
+
+final class ConsoleKeyboardSessionTests: XCTestCase {
+    func testSetEncodingsIncludesQEMULedState() {
+        XCTAssertEqual(RFBSetEncodings.qemuLedState, -261)
+        XCTAssertTrue(RFBSetEncodings.requiredPseudoEncodings.contains(-261))
+        let packet = RFBSetEncodings.packet(encodings: RFBSetEncodings.requiredPseudoEncodings)
+        XCTAssertEqual(packet, Data([0x02, 0x00, 0x00, 0x01, 0xFF, 0xFF, 0xFE, 0xFB]))
+    }
+
+    func testInitialCapsLockLEDResetsOnce() {
+        var session = ConsoleCapsLockController()
+        session.beginConnection()
+        let first = session.handleLED(QEMULedState(raw: 0x04))
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: first),
+            [
+                Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE5])
+            ]
+        )
+        XCTAssertEqual(session.remoteCapsLock, true)
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x00)).isEmpty)
+        XCTAssertEqual(session.remoteCapsLock, false)
+
+        session.beginConnection()
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x00)).isEmpty)
+        XCTAssertTrue(session.handleLED(QEMULedState(raw: 0x04)).isEmpty)
+    }
+
+    func testModifierReleaseSequenceOnConnect() {
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: ConsoleKeyboardSession.modifierReleaseStrokes()),
+            [
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE2]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE3]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE9]),
+                Data([0x04, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xEB])
+            ]
+        )
+    }
+}
+
+final class ConsoleClipboardTests: XCTestCase {
+    func testPasteNormalizationKeepsCommandsAndFixesNewlines() {
+        XCTAssertEqual(ConsolePasteText.normalize("uname -a\r\nUbuntu!\r"), "uname -a\nUbuntu!\n")
+        XCTAssertEqual(ConsolePasteText.normalize("‘A’ “B” –C—"), "'A' \"B\" -C-")
+        XCTAssertEqual(ConsoleOCRText.assemble([" 10.0.0.8 ", "", "sha256:abcd"]), "10.0.0.8\nsha256:abcd")
+        XCTAssertEqual(
+            ConsoleOCRText.assemble([
+                ConsoleOCRText.Fragment(text: "line", minX: 0.42, midY: 0.40, height: 0.04),
+                ConsoleOCRText.Fragment(text: "10.0.0.8", minX: 0.10, midY: 0.62, height: 0.04),
+                ConsoleOCRText.Fragment(text: "scrollback", minX: 0.10, midY: 0.41, height: 0.04)
+            ]),
+            "10.0.0.8\nscrollback line"
+        )
+    }
+
+    func testClientCutTextAndServerCutTextFraming() {
+        XCTAssertEqual(
+            RFBClientCutText.packet(text: "Hi"),
+            Data([0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x48, 0x69])
+        )
+        let server = RFBServerCutText.packet(text: "Hi")
+        XCTAssertEqual(server, Data([0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x48, 0x69]))
+        XCTAssertEqual(RFBServerCutText.parse(server), "Hi")
+        XCTAssertNil(RFBServerCutText.parse(Data([0x03, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF])))
+        XCTAssertNil(RFBServerCutText.parse(Data([0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x48])))
+    }
+}

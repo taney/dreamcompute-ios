@@ -2884,6 +2884,7 @@ export default class RFB extends EventTargetMixin {
         let capsLock = data & 4 ? true : false;
         this._remoteCapsLock = capsLock;
         this._remoteNumLock = numLock;
+        this.dispatchEvent(new CustomEvent("ledstate", { detail: { ledState: data } }));
 
         return true;
     }

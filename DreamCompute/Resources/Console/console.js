@@ -30,6 +30,7 @@ let dragLock = false;
 let buttonMask = 0;
 let lastTap = 0;
 let pointerDown = false;
+let capturedFramebuffer = "";
 let demoCanvas = null;
 let demoCtx = null;
 let demoBuffer = "";
@@ -161,6 +162,8 @@ const KEYS = {
   Alt_L: 0xffe9,
   Super_L: 0xffeb,
   Shift_L: 0xffe1,
+  Shift_R: 0xffe2,
+  Caps_Lock: 0xffe5,
   F1: 0xffbe, F2: 0xffbf, F3: 0xffc0, F4: 0xffc1,
   F5: 0xffc2, F6: 0xffc3, F7: 0xffc4, F8: 0xffc5,
   F9: 0xffc6, F10: 0xffc7, F11: 0xffc8, F12: 0xffc9
@@ -357,6 +360,10 @@ function connectLive() {
   rfb.addEventListener("clipboard", (ev) => {
     remoteClipboard = (ev.detail && ev.detail.text) || "";
     post("clipboard", { text: remoteClipboard });
+  });
+  rfb.addEventListener("ledstate", (ev) => {
+    const ledState = ev.detail && typeof ev.detail.ledState === "number" ? ev.detail.ledState : 0;
+    post("ledstate", { ledState });
   });
   rfb.addEventListener("desktopname", (ev) => {
     post("desktop", { name: ev.detail.name });
@@ -757,12 +764,30 @@ window.DC = {
   setSensitivity(value) { sensitivity = Number(value) || 1; },
   refit,
   pasteClipboard(text) {
+    const normalized = normalizeTypedText(String(text || "").replace(/\r\n/g, "\n").replace(/\r/g, "\n"));
     if (demo) {
-      typeText(text);
-      remoteClipboard = text;
+      typeText(normalized);
+      remoteClipboard = normalized;
       return;
     }
-    if (rfb) rfb.clipboardPasteFrom(text);
+    if (rfb) rfb.clipboardPasteFrom(normalized);
+    typeText(normalized);
+  },
+  captureFramebuffer() {
+    const canvas = framebufferCanvas();
+    capturedFramebuffer = "";
+    if (!canvas || !canvas.width || !canvas.height) return 0;
+    try {
+      capturedFramebuffer = canvas.toDataURL("image/png");
+    } catch (e) {
+      capturedFramebuffer = "";
+    }
+    return capturedFramebuffer.length;
+  },
+  captureFramebufferChunk(offset, length) {
+    const start = Math.max(0, Number(offset) || 0);
+    const count = Math.max(0, Number(length) || 0);
+    return capturedFramebuffer.slice(start, start + count);
   },
   requestRemoteClipboard() {
     post("clipboard", { text: remoteClipboard });
