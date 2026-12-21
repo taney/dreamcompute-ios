@@ -910,3 +910,171 @@ final class ConsoleClipboardTests: XCTestCase {
         XCTAssertNil(RFBServerCutText.parse(Data([0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x48])))
     }
 }
+
+@MainActor
+final class MockBiometricAuthenticator: BiometricAuthenticating {
+    var kind: BiometricKind = .faceID
+    var result: BiometricAuthResult = .success
+    private(set) var authenticateCount = 0
+
+    func currentKind() -> BiometricKind { kind }
+
+    func authenticate(reason: String) async -> BiometricAuthResult {
+        authenticateCount += 1
+        return result
+    }
+}
+
+@MainActor
+final class BiometricLockManagerTests: XCTestCase {
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+    private var authenticator: MockBiometricAuthenticator!
+    private var now: Date!
+
+    override func setUp() {
+        super.setUp()
+        suiteName = "dc.lock.tests.\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suiteName)
+        defaults.removePersistentDomain(forName: suiteName)
+        authenticator = MockBiometricAuthenticator()
+        now = Date(timeIntervalSince1970: 1_700_000_000)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suiteName)
+        super.tearDown()
+    }
+
+    func testDefaultsProtectSavedCredentialsImmediately() {
+        let manager = makeManager()
+        XCTAssertTrue(manager.isEnabled)
+        XCTAssertEqual(manager.timeout, .immediately)
+        XCTAssertEqual(LockTimeout.immediately.seconds, 0)
+        XCTAssertEqual(LockTimeout.oneMinute.seconds, 60)
+        XCTAssertEqual(LockTimeout.fiveMinutes.seconds, 300)
+        XCTAssertEqual(manager.unlockTitle, "Unlock with Face ID")
+        XCTAssertEqual(manager.requireTitle, "Require Face ID")
+        XCTAssertEqual(manager.symbolName, "faceid")
+
+        authenticator.kind = .touchID
+        manager.refreshKind()
+        XCTAssertEqual(manager.unlockTitle, "Unlock with Touch ID")
+        XCTAssertEqual(manager.symbolName, "touchid")
+    }
+
+    func testColdLaunchLocksOnlyWhenProtectionApplies() {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: true, isSignedIn: false)
+        XCTAssertTrue(manager.isLocked)
+
+        manager.noteSignedOut()
+        manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: false)
+        XCTAssertFalse(manager.isLocked)
+
+        defaults.set(false, forKey: BiometricLockManager.enabledKey)
+        let unlocked = makeManager()
+        unlocked.applyColdLaunch(hasSavedCredentials: true, isSignedIn: true)
+        XCTAssertFalse(unlocked.isLocked)
+    }
+
+    func testUnlockSuccessAndFailure() async {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: true, isSignedIn: false)
+        XCTAssertTrue(manager.isLocked)
+
+        authenticator.result = .canceled
+        await manager.unlock()
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertEqual(manager.unlockMessage, "Authentication canceled.")
+
+        authenticator.result = .failure("Face ID is locked.")
+        await manager.unlock()
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertEqual(manager.unlockMessage, "Face ID is locked.")
+
+        authenticator.result = .success
+        await manager.unlock()
+        XCTAssertFalse(manager.isLocked)
+        XCTAssertNil(manager.unlockMessage)
+    }
+
+    func testBackgroundTimeouts() async {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: true)
+        authenticator.result = .success
+        await manager.unlock()
+        XCTAssertFalse(manager.isLocked)
+
+        manager.timeout = .immediately
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertTrue(manager.isLocked)
+
+        await manager.unlock()
+        manager.timeout = .oneMinute
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(59)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.isLocked)
+
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(60)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertTrue(manager.isLocked)
+
+        await manager.unlock()
+        manager.timeout = .fiveMinutes
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(299)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.isLocked)
+
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(300)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertTrue(manager.isLocked)
+    }
+
+    func testInactiveShowsPrivacyCoverWithoutLocking() async {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: true)
+        await manager.unlock()
+        manager.handle(visibility: .inactive, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertTrue(manager.showsPrivacyCover)
+        XCTAssertFalse(manager.isLocked)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.showsPrivacyCover)
+        XCTAssertFalse(manager.isLocked)
+    }
+
+    func testDisablingLockRequiresAuthentication() async {
+        let manager = makeManager()
+        XCTAssertTrue(manager.isEnabled)
+
+        authenticator.result = .failure("Passcode required.")
+        await manager.setEnabled(false)
+        XCTAssertTrue(manager.isEnabled)
+        XCTAssertEqual(manager.settingsMessage, "Passcode required.")
+        XCTAssertEqual(authenticator.authenticateCount, 1)
+
+        authenticator.result = .canceled
+        await manager.setEnabled(false)
+        XCTAssertTrue(manager.isEnabled)
+        XCTAssertEqual(manager.settingsMessage, "Authentication canceled.")
+
+        authenticator.result = .success
+        await manager.setEnabled(false)
+        XCTAssertFalse(manager.isEnabled)
+        XCTAssertNil(manager.settingsMessage)
+        XCTAssertFalse(defaults.bool(forKey: BiometricLockManager.enabledKey))
+    }
+
+    private func makeManager() -> BiometricLockManager {
+        BiometricLockManager(
+            authenticator: authenticator,
+            defaults: defaults,
+            now: { [unowned self] in self.now }
+        )
+    }
+}

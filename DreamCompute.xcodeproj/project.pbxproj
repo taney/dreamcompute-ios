@@ -12,6 +12,7 @@
 		083CD5F3227DCF0863BCC89F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */; };
 		08AD0233A59DA52892DB126E /* ConsoleURLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA5020AE22B5829DE7306E8 /* ConsoleURLParser.swift */; };
 		095870D88D7C5003A0E6332D /* RFBQEMUExtendedKeyEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80EE1964840C879260DD1F7C /* RFBQEMUExtendedKeyEvent.swift */; };
+		1E88FA40456161A0E033DF1F /* BiometricLockManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D7D13C4D491DE2FF6121D62 /* BiometricLockManager.swift */; };
 		274287C5E7690F1FA806A7B9 /* NovaDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43483DB65045D7AA3BB76A78 /* NovaDecoder.swift */; };
 		307C1AE56F5CD652FC385FEF /* ConsoleKeyboardInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */; };
 		32B518DD1CA78692787EB026 /* OpenStackClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E29DDE484219B2E1C3F21D /* OpenStackClient.swift */; };
@@ -28,6 +29,7 @@
 		67C93347E4CE9551AAA19E7E /* RFBPointerEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C777DDFCDB877AE7FBF11A /* RFBPointerEvent.swift */; };
 		6A35281B90958809314E9571 /* InstancesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43032C6BB8F6372C4A2D4D40 /* InstancesViews.swift */; };
 		73291DDEFFD53FF145123375 /* ConsoleSessionAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9DEE34D3CC81C23A6D35F7 /* ConsoleSessionAuth.swift */; };
+		7D91064A9933DE56C1029962 /* BiometricLockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A669D262528C2B2453725EB /* BiometricLockView.swift */; };
 		87605A7EECC579C900206AE9 /* DreamComputeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC81FECE1C9FE6B2DA74DCA /* DreamComputeTests.swift */; };
 		889081191632DF6560A58A3F /* ConsoleKeyboardSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DFADFCA0324E61BA7AFAC7 /* ConsoleKeyboardSession.swift */; };
 		94AD95DD692B12DD983B4718 /* OpenStackModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51E9B7FA285AE0C867B1F1F /* OpenStackModels.swift */; };
@@ -57,6 +59,7 @@
 		0EB17C644E3F144B617A0E9E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		10330A4E4EE146F89A7E48F0 /* ConsoleViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleViewport.swift; sourceTree = "<group>"; };
 		138D7B4C07C5ECAE666FDDD7 /* ConsoleViewportDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleViewportDriver.swift; sourceTree = "<group>"; };
+		1D7D13C4D491DE2FF6121D62 /* BiometricLockManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricLockManager.swift; sourceTree = "<group>"; };
 		311AE1DE3F2918E938B17053 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		36F06233F0C7A64CE5FED56F /* ConsoleWebSocketBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleWebSocketBridge.swift; sourceTree = "<group>"; };
 		37DFADFCA0324E61BA7AFAC7 /* ConsoleKeyboardSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleKeyboardSession.swift; sourceTree = "<group>"; };
@@ -66,6 +69,7 @@
 		43032C6BB8F6372C4A2D4D40 /* InstancesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstancesViews.swift; sourceTree = "<group>"; };
 		43483DB65045D7AA3BB76A78 /* NovaDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovaDecoder.swift; sourceTree = "<group>"; };
 		47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleKeyboardInput.swift; sourceTree = "<group>"; };
+		4A669D262528C2B2453725EB /* BiometricLockView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BiometricLockView.swift; sourceTree = "<group>"; };
 		549A4D67C085EE6D1725C6FF /* ConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleView.swift; sourceTree = "<group>"; };
 		5EC31618AF80A536930A864F /* ConsoleLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleLogView.swift; sourceTree = "<group>"; };
 		63DE60A62BE4BA66B9E21EB0 /* Console */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Console; path = DreamCompute/Resources/Console; sourceTree = SOURCE_ROOT; };
@@ -95,6 +99,7 @@
 		0C1A908DC105E53D06C462B8 /* Views */ = {
 			isa = PBXGroup;
 			children = (
+				4A669D262528C2B2453725EB /* BiometricLockView.swift */,
 				A557230798DE28AB2E112963 /* ConsoleCopySheet.swift */,
 				5EC31618AF80A536930A864F /* ConsoleLogView.swift */,
 				549A4D67C085EE6D1725C6FF /* ConsoleView.swift */,
@@ -128,6 +133,7 @@
 		30C8BC433110E70058179877 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				1D7D13C4D491DE2FF6121D62 /* BiometricLockManager.swift */,
 				47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */,
 				37DFADFCA0324E61BA7AFAC7 /* ConsoleKeyboardSession.swift */,
 				AE9DEE34D3CC81C23A6D35F7 /* ConsoleSessionAuth.swift */,
@@ -290,6 +296,8 @@
 			files = (
 				42233F663F7D7A15879885C2 /* AppModel.swift in Sources */,
 				386BA8053BEC4B83B3E3DB96 /* AppSettings.swift in Sources */,
+				1E88FA40456161A0E033DF1F /* BiometricLockManager.swift in Sources */,
+				7D91064A9933DE56C1029962 /* BiometricLockView.swift in Sources */,
 				96A0C9361A9984AE33FEF2E2 /* ConsoleCopySheet.swift in Sources */,
 				307C1AE56F5CD652FC385FEF /* ConsoleKeyboardInput.swift in Sources */,
 				889081191632DF6560A58A3F /* ConsoleKeyboardSession.swift in Sources */,
@@ -413,7 +421,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -427,7 +435,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -490,7 +498,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 9;
+				CURRENT_PROJECT_VERSION = 10;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -510,7 +518,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.8;
+				MARKETING_VERSION = 1.0.9;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

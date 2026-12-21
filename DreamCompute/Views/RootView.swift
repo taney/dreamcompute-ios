@@ -2,17 +2,45 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
-        Group {
-            if model.isSignedIn {
-                AdaptiveShell()
-            } else if model.needsProjectPick {
-                ProjectPickerView()
-            } else {
-                SignInView()
+        ProtectedRoot(lock: model.lock)
+            .environmentObject(model)
+    }
+}
+
+private struct ProtectedRoot: View {
+    @ObservedObject var lock: BiometricLockManager
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        ZStack {
+            Group {
+                if lock.isLocked {
+                    BiometricLockView(
+                        lock: lock,
+                        allowsAutoPrompt: model.allowsLockAutoPrompt,
+                        onSignOut: { model.signOutFromLock() }
+                    )
+                } else if model.isBusy && !model.isSignedIn && model.hasSavedCredentials {
+                    ProgressView("Signing in…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.isSignedIn {
+                    AdaptiveShell()
+                } else if model.needsProjectPick {
+                    ProjectPickerView()
+                } else {
+                    SignInView()
+                }
             }
+
+            if lock.showsPrivacyCover {
+                AppSwitcherPrivacyCover()
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            model.handleScenePhase(phase)
         }
         .sheet(isPresented: $model.showHorizon) {
             HorizonView()

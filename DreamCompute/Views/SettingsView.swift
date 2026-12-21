@@ -51,6 +51,33 @@ struct SettingsView: View {
                     }
                 }
 
+                Section("Security") {
+                    Toggle(model.lock.requireTitle, isOn: Binding(
+                        get: { model.lock.isEnabled },
+                        set: { newValue in
+                            Task { await model.lock.setEnabled(newValue) }
+                        }
+                    ))
+                    if let message = model.lock.settingsMessage {
+                        Text(message)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    if model.lock.isEnabled {
+                        Picker("Lock After", selection: Binding(
+                            get: { model.lock.timeout },
+                            set: { model.lock.timeout = $0 }
+                        )) {
+                            ForEach(LockTimeout.allCases) { item in
+                                Text(item.title).tag(item)
+                            }
+                        }
+                    }
+                    Text("Saved credentials and cloud instances stay hidden until you unlock.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+
                 Section("Account") {
                     LabeledContent("Region", value: "iad2")
                     LabeledContent("Keystone", value: model.endpoint.keystoneURL)

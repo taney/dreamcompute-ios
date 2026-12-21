@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -7,6 +8,7 @@ enum ScreenshotScreen: String {
     case dashboard
     case console
     case settings
+    case lock
 }
 
 @MainActor
@@ -38,15 +40,33 @@ final class AppModel: ObservableObject {
     @Published var screenshotScreen: ScreenshotScreen?
 
     let client = OpenStackClient()
+    let lock: BiometricLockManager
 
     private var authSession: AuthenticatedSession?
     private var unscopedToken: String?
     private var demoServers: [CloudServer] = DemoData.servers
+    private var pendingRestore: StoredCredentials?
+    private var lockObservation: AnyCancellable?
 
-    init() {
+    var hasSavedCredentials: Bool {
+        pendingRestore != nil || KeychainStore.load() != nil
+    }
+
+    var allowsLockAutoPrompt: Bool {
+        screenshotScreen == nil
+    }
+
+    init(lockManager: BiometricLockManager? = nil) {
+        self.lock = lockManager ?? BiometricLockManager()
         settings = AppSettings.load()
+        lockObservation = lock.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
         applyLaunchArguments()
         restoreSessionIfPossible()
+        lock.onUnlocked = { [weak self] in
+            Task { await self?.resumeAfterUnlock() }
+        }
     }
 
     var selectedServer: CloudServer? {
@@ -75,7 +95,44 @@ final class AppModel: ObservableObject {
 
     func restoreSessionIfPossible() {
         if screenshotScreen != nil { return }
-        guard let stored = KeychainStore.load() else { return }
+        let stored = KeychainStore.load()
+        if let stored {
+            applyStoredCredentials(stored)
+            pendingRestore = stored
+        }
+        lock.applyColdLaunch(hasSavedCredentials: stored != nil, isSignedIn: isSignedIn)
+        guard !lock.isLocked, let stored else { return }
+        Task { await signIn(usingStored: stored) }
+    }
+
+    func handleScenePhase(_ phase: ScenePhase) {
+        guard screenshotScreen == nil else { return }
+        let visibility: LockVisibility
+        switch phase {
+        case .active: visibility = .active
+        case .inactive: visibility = .inactive
+        case .background: visibility = .background
+        @unknown default: visibility = .active
+        }
+        lock.handle(
+            visibility: visibility,
+            isSignedIn: isSignedIn,
+            hasSavedCredentials: hasSavedCredentials
+        )
+    }
+
+    func signOutFromLock() {
+        pendingRestore = nil
+        signOut()
+        lock.noteSignedOut()
+    }
+
+    private func resumeAfterUnlock() async {
+        guard let stored = pendingRestore, !isSignedIn else { return }
+        await signIn(usingStored: stored)
+    }
+
+    private func applyStoredCredentials(_ stored: StoredCredentials) {
         username = stored.username
         endpoint.keystoneURL = stored.keystoneURL
         endpoint.domain = stored.domain
@@ -83,7 +140,6 @@ final class AppModel: ObservableObject {
         endpoint.projectID = stored.projectID
         endpoint.projectDomain = stored.projectDomain
         password = stored.password
-        Task { await signIn(usingStored: stored) }
     }
 
     func applyLaunchArguments() {
@@ -116,6 +172,9 @@ final class AppModel: ObservableObject {
         case .settings:
             startDemo()
             showSettings = true
+        case .lock:
+            startDemo()
+            lock.engageLock(autoPrompt: false)
         }
     }
 
@@ -141,7 +200,9 @@ final class AppModel: ObservableObject {
         authSession = nil
         consoleServer = nil
         password = ""
+        pendingRestore = nil
         KeychainStore.delete()
+        lock.noteSignedOut()
     }
 
     func signInTapped() {
@@ -353,6 +414,7 @@ final class AppModel: ObservableObject {
         needsProjectPick = false
         isDemo = false
         isSignedIn = true
+        pendingRestore = nil
         try KeychainStore.save(session.credentials)
         servers = try await client.listServers(session: session)
         selectedServerID = servers.first?.id
