@@ -793,7 +793,7 @@ final class ConsoleController: ObservableObject {
     private func sendHeldCapsLockPulse(releaseShift: Bool, extended: Bool?) async -> Bool {
         let useExtended = extended ?? supportsQemuExtendedKeyEvent
         if canSendNativeKeys {
-            await ConsoleCapsLockPulseRunner.send(
+            _ = await ConsoleCapsLockPulseRunner.send(
                 extended: useExtended,
                 releaseShift: releaseShift
             ) { [weak self] frame in
