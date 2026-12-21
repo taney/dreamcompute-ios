@@ -17,8 +17,10 @@ struct ConsoleView: View {
     @State private var status = "Starting console…"
     @State private var sticky: Set<StickyModifier> = []
     @State private var showFunctionKeys = false
+    @State private var isKeyboardActive = false
     @State private var controller = ConsoleController()
     @State private var viewport = CGSize.zero
+    @State private var keyboardOverlap: CGFloat = 0
     @State private var refitTask: Task<Void, Never>?
 
     init(server: CloudServer) {
@@ -34,13 +36,23 @@ struct ConsoleView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
                     .ignoresSafeArea()
 
+                ConsoleKeyboardResponder(
+                    isActive: isKeyboardActive,
+                    onInsert: { controller.insertTypedText($0) },
+                    onDelete: { controller.deleteBackward() },
+                    onDismiss: { isKeyboardActive = false }
+                )
+                .frame(width: 1, height: 1)
+                .opacity(0.01)
+                .allowsHitTesting(false)
+
                 VStack(spacing: 8) {
                     topHUD
                     Spacer()
-                    if showClipboard && !useRawHorizon {
+                    if showClipboard {
                         clipboardPanel
                     }
-                    if showKeyboardBar && !useRawHorizon {
+                    if showKeyboardBar {
                         keyboardBar
                     }
                 }
@@ -49,6 +61,7 @@ struct ConsoleView: View {
                 .padding(.bottom, 8)
                 .safeAreaPadding(.top)
                 .safeAreaPadding(.bottom)
+                .padding(.bottom, keyboardOverlap)
                 .frame(width: geo.size.width, height: geo.size.height, alignment: .bottom)
             }
         }
@@ -81,18 +94,40 @@ struct ConsoleView: View {
             controller.setMode(pointer.rawValue)
             controller.setScale(scale.rawValue)
             controller.setSensitivity(model.settings.trackpadSensitivity)
+            controller.useFallback = useRawHorizon
+        }
+        .onChange(of: useRawHorizon) { _, fallback in
+            controller.useFallback = fallback
+            if fallback {
+                controller.closeNativeSocket()
+            }
+        }
+        .onDisappear {
+            isKeyboardActive = false
+            controller.closeNativeSocket()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
+            guard let frame = notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect else { return }
+            let overlap = max(0, UIScreen.main.bounds.height - frame.origin.y)
+            keyboardOverlap = overlap
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+            keyboardOverlap = 0
         }
     }
 
     @ViewBuilder
     private var consoleSurface: some View {
         if useRawHorizon, let original = model.consoleSession?.originalURL {
-            HorizonWebView(url: original, cookieURL: original)
+            HorizonWebView(url: original, cookieURL: original, controller: controller)
         } else {
             ConsoleWebView(
                 controller: controller,
                 url: consolePageURL,
-                cookieURL: model.isDemo ? nil : model.consoleSession?.originalURL
+                cookieURL: model.isDemo ? nil : model.consoleSession?.originalURL,
+                websocketURL: model.isDemo ? nil : model.consoleSession?.websocketURL,
+                consoleURL: model.isDemo ? nil : model.consoleSession?.originalURL,
+                token: model.isDemo ? nil : model.consoleSession?.token
             )
                 .background(
                     GeometryReader { proxy in
@@ -223,7 +258,9 @@ struct ConsoleView: View {
     private var keyboardBar: some View {
         VStack(spacing: 6) {
             HStack(spacing: 6) {
-                barButton("keyboard", system: true) { controller.toggleKeyboard() }
+                barButton("keyboard", system: true, highlighted: isKeyboardActive) {
+                    isKeyboardActive.toggle()
+                }
                 barButton("Esc") { send("Escape") }
                 barButton("Tab") { send("Tab") }
                 stickyButton(.ctrl, title: "Ctrl")
@@ -286,7 +323,7 @@ struct ConsoleView: View {
         }
     }
 
-    private func barButton(_ title: String, system: Bool = false, action: @escaping () -> Void) -> some View {
+    private func barButton(_ title: String, system: Bool = false, highlighted: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Group {
                 if system {
@@ -300,8 +337,8 @@ struct ConsoleView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 32)
         }
-        .buttonStyle(.bordered)
-        .tint(.white)
+        .buttonStyle(.borderedProminent)
+        .tint(highlighted ? Color.orange : Color.white.opacity(0.18))
     }
 
     private func stickyButton(_ modifier: StickyModifier, title: String) -> some View {
@@ -365,26 +402,95 @@ enum StickyModifier: Hashable {
 
 final class ConsoleController: ObservableObject {
     weak var webView: WKWebView?
+    weak var fallbackWebView: WKWebView?
+    weak var socketSession: ConsoleWebSocketSession?
+    var useFallback = false
     var onStatus: ((String) -> Void)?
     var onClipboard: ((String) -> Void)?
-    private var keyboardVisible = false
 
     func setMode(_ mode: String) { eval("window.DC && window.DC.setMode('\(mode)')") }
     func setScale(_ mode: String) { eval("window.DC && window.DC.setScale('\(mode)')") }
     func resetZoom() { eval("window.DC && window.DC.resetZoom()") }
     func setSensitivity(_ value: Double) { eval("window.DC && window.DC.setSensitivity(\(value))") }
     func refit() { eval("window.DC && window.DC.refit()") }
-    func pasteClipboard(_ text: String) { eval("window.DC && window.DC.pasteClipboard(\(jsString(text)))") }
-    func typeClipboard(_ text: String) { eval("window.DC && window.DC.typeClipboard(\(jsString(text)))") }
+    func pasteClipboard(_ text: String) {
+        if useFallback {
+            insertTypedText(text)
+        } else {
+            eval("window.DC && window.DC.pasteClipboard(\(jsString(text)))")
+        }
+    }
+    func typeClipboard(_ text: String) { insertTypedText(text) }
     func requestRemoteClipboard() { eval("window.DC && window.DC.requestRemoteClipboard()") }
     func ctrlAltDel() { eval("window.DC && window.DC.ctrlAltDel()") }
     func sendNamedKey(_ name: String, down: Bool) {
+        if useFallback {
+            if down { injectFallbackKey(name) }
+            return
+        }
         eval("window.DC && window.DC.sendNamedKey('\(name)', \(down ? "true" : "false"))")
     }
 
-    func toggleKeyboard() {
-        keyboardVisible.toggle()
-        eval(keyboardVisible ? "window.DC && window.DC.focusKeyboard()" : "window.DC && window.DC.blurKeyboard()")
+    func insertTypedText(_ text: String) {
+        for action in ConsoleKeyboardInput.actions(forInsert: text) {
+            switch action {
+            case .text(let value):
+                if useFallback {
+                    injectFallbackText(value)
+                } else {
+                    eval("window.DC && window.DC.typeClipboard(\(jsString(value)))")
+                }
+            case .namedKey(let name):
+                sendNamedKey(name, down: true)
+                sendNamedKey(name, down: false)
+            }
+        }
+    }
+
+    func deleteBackward() {
+        switch ConsoleKeyboardInput.deleteAction() {
+        case .namedKey(let name):
+            sendNamedKey(name, down: true)
+            sendNamedKey(name, down: false)
+        case .text:
+            break
+        }
+    }
+
+    func closeNativeSocket() {
+        socketSession?.disconnect()
+    }
+
+    private func injectFallbackText(_ text: String) {
+        let script = """
+        (function(text) {
+          const target = document.querySelector('canvas') || document.body;
+          for (const ch of text) {
+            target.dispatchEvent(new KeyboardEvent('keydown', { key: ch, bubbles: true }));
+            target.dispatchEvent(new KeyboardEvent('keyup', { key: ch, bubbles: true }));
+          }
+        })(\(jsString(text)));
+        """
+        fallbackWebView?.evaluateJavaScript(script, completionHandler: nil)
+    }
+
+    private func injectFallbackKey(_ name: String) {
+        let key: String
+        switch name {
+        case "Return": key = "Enter"
+        case "BackSpace": key = "Backspace"
+        case "Escape": key = "Escape"
+        case "Tab": key = "Tab"
+        default: key = name
+        }
+        let script = """
+        (function(key) {
+          const target = document.querySelector('canvas') || document.body;
+          target.dispatchEvent(new KeyboardEvent('keydown', { key: key, bubbles: true }));
+          target.dispatchEvent(new KeyboardEvent('keyup', { key: key, bubbles: true }));
+        })(\(jsString(key)));
+        """
+        fallbackWebView?.evaluateJavaScript(script, completionHandler: nil)
     }
 
     private func eval(_ script: String) {
@@ -403,8 +509,18 @@ struct ConsoleWebView: UIViewRepresentable {
     var controller: ConsoleController
     var url: URL
     var cookieURL: URL?
+    var websocketURL: URL?
+    var consoleURL: URL?
+    var token: String?
 
-    func makeCoordinator() -> Coordinator { Coordinator(controller: controller) }
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            controller: controller,
+            websocketURL: websocketURL,
+            consoleURL: consoleURL,
+            token: token
+        )
+    }
 
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -427,18 +543,41 @@ struct ConsoleWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         controller.webView = webView
+        context.coordinator.websocketURL = websocketURL
+        context.coordinator.consoleURL = consoleURL
+        context.coordinator.token = token
         if context.coordinator.loadedURL != url.absoluteString {
             context.coordinator.load(url, cookieURL: cookieURL, in: webView)
         }
     }
 
-    final class Coordinator: NSObject, WKScriptMessageHandler {
+    static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        coordinator.socket.disconnect()
+    }
+
+    final class Coordinator: NSObject, WKScriptMessageHandler, ConsoleWebSocketSessionDelegate {
         let controller: ConsoleController
+        let socket = ConsoleWebSocketSession()
         var loadedURL: String?
-        init(controller: ConsoleController) { self.controller = controller }
+        var websocketURL: URL?
+        var consoleURL: URL?
+        var token: String?
+        weak var webView: WKWebView?
+
+        init(controller: ConsoleController, websocketURL: URL?, consoleURL: URL?, token: String?) {
+            self.controller = controller
+            self.websocketURL = websocketURL
+            self.consoleURL = consoleURL
+            self.token = token
+            super.init()
+            socket.delegate = self
+            controller.socketSession = socket
+        }
 
         func load(_ url: URL, cookieURL: URL?, in webView: WKWebView) {
             loadedURL = url.absoluteString
+            self.webView = webView
+            socket.disconnect()
             Task { @MainActor in
                 if let cookieURL {
                     await ConsoleSessionAuth.installTokenCookie(
@@ -462,10 +601,66 @@ struct ConsoleWebView: UIViewRepresentable {
                     self.controller.onStatus?("Connected")
                 case "disconnected":
                     self.controller.onStatus?(body["text"] as? String ?? "Disconnected")
+                case "wsConnect":
+                    self.startNativeSocket()
+                case "wsSend":
+                    if let encoded = body["data"] as? String, let data = ConsoleWebSocketBridge.decodeFrame(encoded) {
+                        self.socket.send(data)
+                    }
+                case "wsClose":
+                    let code = body["code"] as? Int ?? 1000
+                    let reason = body["reason"] as? String ?? ""
+                    self.socket.disconnect(code: code, reason: reason)
                 default:
                     break
                 }
             }
+        }
+
+        private func startNativeSocket() {
+            guard let websocketURL, let consoleURL else {
+                controller.onStatus?("Missing console WebSocket URL")
+                evaluate("window.DC && window.DC.nativeWSClose(1006, 'Missing console WebSocket URL')")
+                return
+            }
+            controller.onStatus?("Connecting native binary WebSocket…")
+            socket.connect(websocketURL: websocketURL, consoleURL: consoleURL, token: token ?? ConsoleSessionAuth.token(from: consoleURL))
+        }
+
+        func consoleWebSocketDidOpen(protocolName: String) {
+            evaluate("window.DC && window.DC.nativeWSOpen(\(jsString(protocolName)))")
+        }
+
+        func consoleWebSocketDidReceive(data: Data) {
+            let encoded = ConsoleWebSocketBridge.encodeFrame(data)
+            evaluate("window.DC && window.DC.nativeWSMessage(\(jsString(encoded)))")
+        }
+
+        func consoleWebSocketDidReceive(text: String) {
+            let encoded = ConsoleWebSocketBridge.encodeFrame(Data(text.utf8))
+            evaluate("window.DC && window.DC.nativeWSMessage(\(jsString(encoded)))")
+        }
+
+        func consoleWebSocketDidClose(code: Int, reason: String, detail: String?) {
+            var closeReason = reason
+            if let detail, !detail.isEmpty {
+                closeReason = closeReason.isEmpty ? detail : closeReason + " · " + detail
+            }
+            evaluate("window.DC && window.DC.nativeWSClose(\(code), \(jsString(closeReason)))")
+        }
+
+        func consoleWebSocketDidUpdateStatus(_ text: String) {
+            controller.onStatus?(text)
+        }
+
+        private func evaluate(_ script: String) {
+            webView?.evaluateJavaScript(script, completionHandler: nil)
+        }
+
+        private func jsString(_ text: String) -> String {
+            let data = try? JSONSerialization.data(withJSONObject: [text])
+            let encoded = data.flatMap { String(data: $0, encoding: .utf8) } ?? "[\"\"]"
+            return String(encoded.dropFirst().dropLast())
         }
     }
 }
@@ -523,9 +718,11 @@ final class ConsoleSchemeHandler: NSObject, WKURLSchemeHandler {
 struct HorizonWebView: UIViewRepresentable {
     var url: URL
     var cookieURL: URL
+    var controller: ConsoleController
 
     func makeUIView(context: Context) -> WKWebView {
         let web = WKWebView()
+        controller.fallbackWebView = web
         Task { @MainActor in
             await ConsoleSessionAuth.installTokenCookie(
                 for: cookieURL,
@@ -536,5 +733,79 @@ struct HorizonWebView: UIViewRepresentable {
         return web
     }
 
-    func updateUIView(_ uiView: WKWebView, context: Context) {}
+    func updateUIView(_ uiView: WKWebView, context: Context) {
+        controller.fallbackWebView = uiView
+    }
+}
+
+struct ConsoleKeyboardResponder: UIViewRepresentable {
+    var isActive: Bool
+    var onInsert: (String) -> Void
+    var onDelete: () -> Void
+    var onDismiss: () -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(onInsert: onInsert, onDelete: onDelete, onDismiss: onDismiss)
+    }
+
+    func makeUIView(context: Context) -> KeyboardCaptureView {
+        let view = KeyboardCaptureView()
+        view.coordinator = context.coordinator
+        return view
+    }
+
+    func updateUIView(_ uiView: KeyboardCaptureView, context: Context) {
+        context.coordinator.onInsert = onInsert
+        context.coordinator.onDelete = onDelete
+        context.coordinator.onDismiss = onDismiss
+        uiView.coordinator = context.coordinator
+        if isActive {
+            if !uiView.isFirstResponder {
+                DispatchQueue.main.async { uiView.becomeFirstResponder() }
+            }
+        } else if uiView.isFirstResponder {
+            uiView.resignFirstResponder()
+        }
+    }
+
+    final class Coordinator {
+        var onInsert: (String) -> Void
+        var onDelete: () -> Void
+        var onDismiss: () -> Void
+
+        init(onInsert: @escaping (String) -> Void, onDelete: @escaping () -> Void, onDismiss: @escaping () -> Void) {
+            self.onInsert = onInsert
+            self.onDelete = onDelete
+            self.onDismiss = onDismiss
+        }
+    }
+}
+
+final class KeyboardCaptureView: UIView, UIKeyInput {
+    weak var coordinator: ConsoleKeyboardResponder.Coordinator?
+
+    override var canBecomeFirstResponder: Bool { true }
+
+    var hasText: Bool { true }
+
+    var keyboardType: UIKeyboardType = .asciiCapable
+    var autocorrectionType: UITextAutocorrectionType = .no
+    var autocapitalizationType: UITextAutocapitalizationType = .none
+    var spellCheckingType: UITextSpellCheckingType = .no
+
+    func insertText(_ text: String) {
+        coordinator?.onInsert(text)
+    }
+
+    func deleteBackward() {
+        coordinator?.onDelete()
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            coordinator?.onDismiss()
+        }
+        return resigned
+    }
 }

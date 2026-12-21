@@ -11,8 +11,10 @@
 		083CD5F3227DCF0863BCC89F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */; };
 		08AD0233A59DA52892DB126E /* ConsoleURLParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7BA5020AE22B5829DE7306E8 /* ConsoleURLParser.swift */; };
 		274287C5E7690F1FA806A7B9 /* NovaDecoder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43483DB65045D7AA3BB76A78 /* NovaDecoder.swift */; };
+		307C1AE56F5CD652FC385FEF /* ConsoleKeyboardInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */; };
 		32B518DD1CA78692787EB026 /* OpenStackClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E29DDE484219B2E1C3F21D /* OpenStackClient.swift */; };
 		386BA8053BEC4B83B3E3DB96 /* AppSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E4DA21CE61F62E81A413D38 /* AppSettings.swift */; };
+		3EC57099095E6220D05F934F /* ConsoleWebSocketBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36F06233F0C7A64CE5FED56F /* ConsoleWebSocketBridge.swift */; };
 		410E9A4BEF2C9EB5B94AE79F /* KeystoneParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE583BAA4213CE9779CA915D /* KeystoneParser.swift */; };
 		42233F663F7D7A15879885C2 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 88CE9FF0319A1E362BF2AE4C /* AppModel.swift */; };
 		43C03D5025DA5D8FB1150D91 /* HorizonView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41D000D076E229101B2A35FF /* HorizonView.swift */; };
@@ -45,10 +47,12 @@
 		0A001B409BF9604D35A0B189 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		0EB17C644E3F144B617A0E9E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		311AE1DE3F2918E938B17053 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
+		36F06233F0C7A64CE5FED56F /* ConsoleWebSocketBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleWebSocketBridge.swift; sourceTree = "<group>"; };
 		3E4DA21CE61F62E81A413D38 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		41D000D076E229101B2A35FF /* HorizonView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HorizonView.swift; sourceTree = "<group>"; };
 		43032C6BB8F6372C4A2D4D40 /* InstancesViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstancesViews.swift; sourceTree = "<group>"; };
 		43483DB65045D7AA3BB76A78 /* NovaDecoder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovaDecoder.swift; sourceTree = "<group>"; };
+		47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleKeyboardInput.swift; sourceTree = "<group>"; };
 		549A4D67C085EE6D1725C6FF /* ConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleView.swift; sourceTree = "<group>"; };
 		5EC31618AF80A536930A864F /* ConsoleLogView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleLogView.swift; sourceTree = "<group>"; };
 		63DE60A62BE4BA66B9E21EB0 /* Console */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Console; path = DreamCompute/Resources/Console; sourceTree = SOURCE_ROOT; };
@@ -105,8 +109,10 @@
 		30C8BC433110E70058179877 /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				47EABECEF603617BEFFCB2A8 /* ConsoleKeyboardInput.swift */,
 				AE9DEE34D3CC81C23A6D35F7 /* ConsoleSessionAuth.swift */,
 				7BA5020AE22B5829DE7306E8 /* ConsoleURLParser.swift */,
+				36F06233F0C7A64CE5FED56F /* ConsoleWebSocketBridge.swift */,
 				FF34EDB6195D228D50AD1890 /* DemoData.swift */,
 				890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */,
 				FE583BAA4213CE9779CA915D /* KeystoneParser.swift */,
@@ -257,10 +263,12 @@
 			files = (
 				42233F663F7D7A15879885C2 /* AppModel.swift in Sources */,
 				386BA8053BEC4B83B3E3DB96 /* AppSettings.swift in Sources */,
+				307C1AE56F5CD652FC385FEF /* ConsoleKeyboardInput.swift in Sources */,
 				AF657B620C56DD4D93F65AC7 /* ConsoleLogView.swift in Sources */,
 				73291DDEFFD53FF145123375 /* ConsoleSessionAuth.swift in Sources */,
 				08AD0233A59DA52892DB126E /* ConsoleURLParser.swift in Sources */,
 				C37346E2D92AF8DF2C23C1F8 /* ConsoleView.swift in Sources */,
+				3EC57099095E6220D05F934F /* ConsoleWebSocketBridge.swift in Sources */,
 				C566D4ECB5CD6E0F1A67AE72 /* DemoData.swift in Sources */,
 				F7B2F0429D11A2DDA4756129 /* DreamComputeApp.swift in Sources */,
 				43C03D5025DA5D8FB1150D91 /* HorizonView.swift in Sources */,
@@ -369,7 +377,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -383,7 +391,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.3;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -446,7 +454,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 3;
+				CURRENT_PROJECT_VERSION = 4;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -466,7 +474,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.2;
+				MARKETING_VERSION = 1.0.3;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

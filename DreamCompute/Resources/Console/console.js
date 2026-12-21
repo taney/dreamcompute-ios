@@ -175,71 +175,114 @@ function typeText(text) {
   }
 }
 
-let lastSocketClose = null;
+let nativeChannel = null;
+let handshakeStage = "starting console";
+let watchdogTimer = null;
 let connectedOnce = false;
-let retriedWithoutProtocol = false;
+let pendingNativeMessages = [];
 
-function installSocketDiagnostics() {
-  if (window.__dcSocketPatched) return;
-  window.__dcSocketPatched = true;
-  const NativeWebSocket = window.WebSocket;
-  window.WebSocket = class extends NativeWebSocket {
-    constructor(url, protocols) {
-      if (protocols === undefined) super(url);
-      else super(url, protocols);
-      this.addEventListener("close", (ev) => {
-        lastSocketClose = {
-          code: ev.code,
-          reason: ev.reason || "",
-          host: (() => { try { return new URL(url).host; } catch (e) { return String(url); } })()
-        };
-      });
+function hostLabel() {
+  try { return new URL(wsURL).host; } catch (e) { return ""; }
+}
+
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+  return bytes.buffer;
+}
+
+function toUint8Array(data) {
+  if (!data) return new Uint8Array();
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  return new Uint8Array(data);
+}
+
+function createNativeChannel() {
+  const listeners = { open: [], message: [], close: [], error: [] };
+  const channel = {
+    readyState: 0,
+    binaryType: "arraybuffer",
+    protocol: "",
+    bufferedAmount: 0,
+    onopen: null,
+    onmessage: null,
+    onclose: null,
+    onerror: null,
+    addEventListener(type, handler) {
+      if (listeners[type]) listeners[type].push(handler);
+    },
+    removeEventListener(type, handler) {
+      if (!listeners[type]) return;
+      listeners[type] = listeners[type].filter((item) => item !== handler);
+    },
+    send(data) {
+      post("wsSend", { data: bytesToBase64(toUint8Array(data)) });
+    },
+    close(code, reason) {
+      channel.readyState = 2;
+      post("wsClose", { code: code || 1000, reason: reason || "" });
+    },
+    dispatch(type, event) {
+      const property = channel["on" + type];
+      if (typeof property === "function") property.call(channel, event);
+      (listeners[type] || []).forEach((handler) => handler.call(channel, event));
     }
   };
+  return channel;
 }
 
-function disconnectStatus(clean) {
-  const host = (() => { try { return new URL(wsURL).host; } catch (e) { return ""; } })();
-  const parts = [clean ? "Disconnected" : "Connection closed"];
-  if (lastSocketClose) {
-    parts.push("code " + lastSocketClose.code);
-    if (lastSocketClose.reason) parts.push(lastSocketClose.reason);
-    if (lastSocketClose.host) parts.push(lastSocketClose.host);
-  } else if (host) {
-    parts.push(host);
+function armWatchdog() {
+  clearWatchdog();
+  watchdogTimer = setTimeout(() => {
+    if (connectedOnce) return;
+    setStatus("Timed out waiting for " + handshakeStage + (hostLabel() ? " · " + hostLabel() : ""));
+  }, 12000);
+}
+
+function clearWatchdog() {
+  if (watchdogTimer) {
+    clearTimeout(watchdogTimer);
+    watchdogTimer = null;
   }
-  return parts.join(" · ");
 }
 
-function connectLive(useBinary = true) {
+function connectLive() {
   if (!wsURL) {
     setStatus("Missing WebSocket URL");
     return;
   }
-  installSocketDiagnostics();
-  setStatus(useBinary ? "Connecting with binary WebSocket…" : "Connecting…");
-  rfb = useBinary
-    ? new RFB(screen, wsURL, { shared: true, wsProtocols: ["binary"] })
-    : new RFB(screen, wsURL, { shared: true, wsProtocols: [] });
+  handshakeStage = "native WebSocket open";
+  setStatus("Connecting native binary WebSocket…");
+  nativeChannel = createNativeChannel();
+  rfb = new RFB(screen, nativeChannel, { shared: true });
   rfb.scaleViewport = scaleMode === "fit";
   rfb.resizeSession = false;
   rfb.showDotCursor = true;
   rfb.background = "#111827";
   rfb.addEventListener("connect", () => {
     connectedOnce = true;
+    handshakeStage = "connected";
+    clearWatchdog();
     setStatus("Connected");
     post("connected", { name: rfb._fbName || serverName });
     applyTransform();
   });
   rfb.addEventListener("disconnect", (ev) => {
     const clean = ev.detail && ev.detail.clean;
-    if (!connectedOnce && useBinary && !retriedWithoutProtocol) {
-      retriedWithoutProtocol = true;
-      setStatus(disconnectStatus(clean) + " · retrying without subprotocol");
-      connectLive(false);
-      return;
-    }
-    const text = disconnectStatus(clean);
+    clearWatchdog();
+    const text = (clean ? "Disconnected" : "Connection closed") + (hostLabel() ? " · " + hostLabel() : "");
     setStatus(text);
     post("disconnected", { clean: !!clean, text: text });
   });
@@ -252,10 +295,23 @@ function connectLive(useBinary = true) {
   });
   rfb.addEventListener("securityfailure", (ev) => {
     const reason = ev.detail && (ev.detail.reason || ev.detail.status);
-    setStatus("Security failure" + (reason ? " · " + reason : "") + " · " + ((() => { try { return new URL(wsURL).host; } catch (e) { return ""; } })()));
+    clearWatchdog();
+    setStatus("Security failure" + (reason ? " · " + reason : "") + (hostLabel() ? " · " + hostLabel() : ""));
   });
   rfb.addEventListener("credentialsrequired", () => setStatus("VNC password required"));
+  armWatchdog();
+  post("wsConnect", { url: wsURL });
 }
+
+window.addEventListener("error", (ev) => {
+  const message = (ev && (ev.message || (ev.error && ev.error.message))) || "JavaScript error";
+  setStatus("Console error · " + message);
+});
+window.addEventListener("unhandledrejection", (ev) => {
+  const reason = ev && ev.reason;
+  const message = (reason && (reason.message || String(reason))) || "Unhandled promise rejection";
+  setStatus("Console error · " + message);
+});
 
 function setupDemo() {
   demoCanvas = document.createElement("canvas");
@@ -601,7 +657,37 @@ window.DC = {
     sendKeysym(KEYS.Control_L, "ControlLeft", false);
   },
   focusKeyboard() { kb.focus(); },
-  blurKeyboard() { kb.blur(); }
+  blurKeyboard() { kb.blur(); },
+  nativeWSOpen(protocolName) {
+    if (!nativeChannel) return;
+    handshakeStage = "RFB server banner";
+    nativeChannel.protocol = protocolName || "binary";
+    nativeChannel.readyState = 1;
+    nativeChannel.dispatch("open", { type: "open" });
+    const queued = pendingNativeMessages;
+    pendingNativeMessages = [];
+    queued.forEach((base64) => nativeChannel.dispatch("message", { data: base64ToArrayBuffer(base64) }));
+    setStatus("WebSocket open · handshaking RFB…");
+  },
+  nativeWSMessage(base64) {
+    if (!nativeChannel) return;
+    if (nativeChannel.readyState !== 1) {
+      pendingNativeMessages.push(base64);
+      return;
+    }
+    nativeChannel.dispatch("message", { data: base64ToArrayBuffer(base64) });
+  },
+  nativeWSClose(code, reason) {
+    if (!nativeChannel) return;
+    const closeCode = Number(code) || 1006;
+    const closeReason = reason || "";
+    nativeChannel.readyState = 3;
+    nativeChannel.dispatch("close", { code: closeCode, reason: closeReason, wasClean: closeCode === 1000 });
+    if (!connectedOnce) {
+      clearWatchdog();
+      setStatus("Closed (" + closeCode + ")" + (closeReason ? " · " + closeReason : "") + (hostLabel() ? " · " + hostLabel() : ""));
+    }
+  }
 };
 
 window.addEventListener("resize", () => refit());

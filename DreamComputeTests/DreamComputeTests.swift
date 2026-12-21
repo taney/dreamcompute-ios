@@ -400,14 +400,66 @@ final class ConsoleSessionAuthTests: XCTestCase {
         XCTAssertTrue(cookie.isSecure)
     }
 
-    func testBundledNoVNCRequestsBinaryWebSocketProtocol() throws {
+    func testBundledNoVNCUsesNativeWebSocketChannel() throws {
         let bundle = Bundle(for: AppModel.self)
         let url = try XCTUnwrap(
             bundle.url(forResource: "console", withExtension: "js", subdirectory: "Console")
                 ?? bundle.resourceURL?.appendingPathComponent("Console/console.js")
         )
         let source = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(source.contains("wsProtocols: [\"binary\"]"), "Bundled noVNC must request the binary WebSocket subprotocol")
-        XCTAssertTrue(source.contains("new RFB(screen, wsURL, { shared: true, wsProtocols: [\"binary\"] })"))
+        XCTAssertTrue(source.contains("new RFB(screen, nativeChannel, { shared: true })"))
+        XCTAssertTrue(source.contains("nativeWSOpen"))
+        XCTAssertTrue(source.contains("nativeWSMessage"))
+        XCTAssertTrue(source.contains("nativeWSClose"))
+        XCTAssertTrue(source.contains("Timed out waiting for"))
+        XCTAssertFalse(source.contains("class extends NativeWebSocket"))
+        XCTAssertEqual(ConsoleSessionAuth.wsProtocols, ["binary"])
+        XCTAssertEqual(ConsoleWebSocketBridge.binaryProtocol, "binary")
+    }
+}
+
+final class ConsoleWebSocketBridgeTests: XCTestCase {
+    func testNativeRequestHeadersMatchDreamComputeHandshake() throws {
+        let consoleURL = URL(string: "https://iad2.dreamcompute.com:6080/vnc_auto.html?token=cookie-token")!
+        let websocketURL = URL(string: "wss://iad2.dreamcompute.com:6080/websockify?token=cookie-token")!
+        let request = ConsoleWebSocketBridge.makeRequest(
+            websocketURL: websocketURL,
+            consoleURL: consoleURL,
+            token: "cookie-token"
+        )
+        XCTAssertEqual(request.url, websocketURL)
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "binary")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Cookie"), "token=cookie-token")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Origin"), "https://iad2.dreamcompute.com:6080")
+    }
+
+    func testBase64BinaryFrameRoundTrip() throws {
+        let payload = Data([0x52, 0x46, 0x42, 0x20, 0x30, 0x30, 0x33, 0x2e, 0x30, 0x30, 0x38, 0x0a])
+        let encoded = ConsoleWebSocketBridge.encodeFrame(payload)
+        XCTAssertEqual(encoded, payload.base64EncodedString())
+        let decoded = try XCTUnwrap(ConsoleWebSocketBridge.decodeFrame(encoded))
+        XCTAssertEqual(decoded, payload)
+        XCTAssertEqual(String(data: decoded, encoding: .utf8), "RFB 003.008\n")
+    }
+}
+
+final class ConsoleKeyboardInputTests: XCTestCase {
+    func testNewlineBecomesReturnAndCharactersStayText() {
+        XCTAssertEqual(
+            ConsoleKeyboardInput.actions(forInsert: "ab\n"),
+            [.text("ab"), .namedKey("Return")]
+        )
+        XCTAssertEqual(
+            ConsoleKeyboardInput.actions(forInsert: "\r"),
+            [.namedKey("Return")]
+        )
+        XCTAssertEqual(
+            ConsoleKeyboardInput.actions(forInsert: "ubuntu"),
+            [.text("ubuntu")]
+        )
+    }
+
+    func testDeleteBackwardMapsToBackSpace() {
+        XCTAssertEqual(ConsoleKeyboardInput.deleteAction(), .namedKey("BackSpace"))
     }
 }
