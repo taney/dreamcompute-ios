@@ -1,27 +1,107 @@
-# DreamCompute
+<p align="center">
+  <img src="docs/images/hero.png" alt="DreamCompute for iOS — OpenStack management, VNC console, and Paste as Typed" width="100%">
+</p>
 
-Native SwiftUI iOS 17+ client for DreamHost DreamCompute (OpenStack) Ubuntu cloud servers, with a built-in noVNC hypervisor console.
+<h1 align="center">DreamCompute for iOS</h1>
 
-- Bundle ID: `co.taney.dreamcompute`
-- Version: `1.0.10` (build `11`)
-- Default Keystone: `https://iad2.dreamcompute.com:5000/v3`
+<p align="center">
+  <img alt="Version 1.0.10 (build 11)" src="https://img.shields.io/badge/version-1.0.10%20(build%2011)-4f6df5">
+  <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
+  <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
+  <img alt="Tests 55/55 passing" src="https://img.shields.io/badge/unit%20tests-55%2F55%20passing-14b8a6">
+</p>
 
-## Features
+**DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage your Ubuntu cloud instances from iPhone, open an interactive noVNC hypervisor console, and type clipboard text into the guest with the **Paste as Typed** review box — all behind an optional Face ID / Touch ID app lock.
 
-- Keystone v3 username/password auth, project discovery, and Nova catalog lookup
-- Instances dashboard with power actions, console log, and one-tap Open Console
-- In-app noVNC console with a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, copy from the console with Live Text and OCR, paste into tty and GUI sessions, Paste as Typed with a review sheet before keystrokes are sent, Caps Lock reset from QEMU LED state, Touch and Trackpad modes, a native iOS keyboard, an accessory keyboard bar with Scroll and Shift+PgUp/PgDn, and a Web Fallback to Nova's raw console URL
-- Demo mode for UI exploration without live credentials
-- Adaptive layout for compact iPhone and unfolded iPhone Duo widths
+- **Bundle ID:** `co.taney.dreamcompute`
+- **Current version:** `1.0.10` (build `11`)
+- **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
-## Build
+---
+
+## ⬇️ Latest build — v1.0.10 (build 11)
+
+| | |
+|---|---|
+| **Release** | [DreamCompute v1.0.10 (build 11)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.10-b11) |
+| **Direct download** | [DreamCompute-v1.0.10-b11-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.10-b11/DreamCompute-v1.0.10-b11-unsigned.ipa) (unsigned, 1,184,615 bytes) |
+| **Highlights** | New cupped DreamHost crescent app icon · **Paste as Typed** review sheet · Settings → About shows **Version 1.0.10 (11)** |
+
+### What's new in 1.0.10
+
+- **New app icon:** the cupped DreamHost crescent artwork (1024×1024).
+- **Paste as Typed review box:** open it from the console **More (•••)** menu, the clipboard panel, or the keyboard bar. It pre-loads your clipboard and lets you review and format the text — **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, a live character/line count, and a **Press Enter at end** toggle (off by default) — before you tap **Type into Console**. Nothing is typed into the guest until you confirm.
+- **Version display:** Settings → About shows **Version 1.0.10 (11)**.
+
+---
+
+## ✨ Features
+
+- **OpenStack / DreamCompute instance management** — Keystone v3 username/password sign-in, project discovery, openrc.sh import, and a Nova instances dashboard with status, flavor, image, and IP details, power actions (start, stop, soft/hard reboot), and the console log.
+- **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar (Esc, Tab, Ctrl, Alt, Scroll, Shift+PgUp/PgDn), Caps Lock reset from QEMU LED state, QEMU extended key events, console copy with Live Text / OCR, and a Web Fallback to Nova's raw console URL.
+- **Paste as Typed** — a formatting and review box before any keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
+- **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled.
+- **Native iPhone Duo layout** — edge-to-edge, full-bleed layout that adapts between compact iPhone widths and the unfolded iPhone Duo display, with no letterboxing.
+- **New DreamHost crescent app icon.**
+- **Demo mode** — explore the UI with built-in sample instances (`ubuntu-web-01`, Ubuntu 24.04) without live credentials.
+
+## 📸 Screenshots
+
+All screenshots use sanitized demo data.
+
+<p align="center">
+  <img src="docs/images/paste-as-typed.png" alt="Paste as Typed review sheet" width="24%">
+  &nbsp;
+  <img src="docs/images/vnc-console.png" alt="VNC console for ubuntu-web-01" width="24%">
+  &nbsp;
+  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.10 (11)" width="24%">
+  &nbsp;
+  <img src="docs/images/home-screen-icon.png" alt="DreamCompute app icon on the Home Screen" width="24%">
+</p>
+<p align="center"><sub>Paste as Typed review · VNC console · Settings → About · Home Screen icon</sub></p>
+
+---
+
+## 📲 Install (sideloading the unsigned IPA)
+
+The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
+
+1. Download [`DreamCompute-v1.0.10-b11-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.10-b11/DreamCompute-v1.0.10-b11-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.10-b11).
+2. Sign and install it with one of:
+   - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
+   - **A signing service** that provides a signing certificate.
+   - **Xcode:** install to a connected device from a locally built, signed copy (see [Build from source](#-build-from-source)).
+3. On the device, trust the developer profile if prompted (**Settings → General → VPN & Device Management**), then open DreamCompute.
+4. Sign in with your DreamCompute Keystone credentials, or choose **Demo** mode to explore without an account.
+
+> Free Apple ID signatures expire after 7 days; refresh the app with your sideloading tool before then.
+
+## 🔐 Getting started
+
+1. Open **Settings** and confirm the **Region** (default `iad2`) and **Keystone** URL, or import an OpenStack `openrc.sh` file.
+2. Sign in with your DreamCompute username and password. Credentials are stored in the iOS Keychain.
+3. Optionally enable the **Face ID / Touch ID lock** in Settings.
+4. Tap an instance → **Open Console** to launch the VNC console.
+5. To paste text as keystrokes, open **Paste as Typed**, review or format the text, then tap **Type into Console**.
+
+---
+
+## 🛠 Build from source
+
+Requirements: macOS with Xcode 27+, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 ```bash
 xcodegen generate
+open DreamCompute.xcodeproj
+```
+
+Run the unit tests:
+
+```bash
 xcodebuild -scheme DreamCompute -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
 ```
 
-Unsigned device archive:
+Build an unsigned device archive:
 
 ```bash
 xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
@@ -29,4 +109,53 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 ```
 
-The bundled noVNC client is MPL 2.0. See `DreamCompute/Resources/Console/novnc/LICENSE.txt`.
+### ✅ Tests
+
+**55/55 unit tests passing** on Xcode 27.2 for v1.0.10 (build 11).
+
+---
+
+## 📝 Changelog
+
+### v1.0.10 (build 11)
+- New cupped DreamHost crescent app icon.
+- Added the **Paste as Typed** review sheet (Trim, Single Line, Clear, Paste Clipboard, character/line count, Press Enter at end toggle).
+- Settings → About shows Version 1.0.10 (11).
+
+### v1.0.9
+- Biometric app lock: require Face ID, Touch ID, or the device passcode before restoring saved credentials; hide instance data in the app switcher while locked.
+
+### v1.0.8
+- Held Caps Lock pulse (50 ms, separate WebSocket frames), release sticky Shift first, and retry the connect reset with the alternate key encoding.
+
+### v1.0.7
+- QEMU extended key events (XT scancodes) and Caps button driven only by QEMU LED state.
+
+### v1.0.6
+- Caps Lock reset from QEMU LED state, stuck modifier release, and two-way console copy/paste with Live Text, OCR, and RFB clipboard.
+
+### v1.0.5
+- Pinch-zoom, pan, and console scrolling.
+
+### v1.0.4
+- Compact console and shifted VNC keys.
+
+### v1.0.3
+- Fixed console hang and Keyboard button; native URLSession WebSocket bridge and native keyboard input.
+
+### v1.0.2
+- Fixed the noVNC handshake; added Web Fallback.
+
+### v1.0.1
+- Keystone sign-in fallback when project listing is forbidden; openrc.sh import.
+
+### v1.0.0
+- Initial release: Keystone v3 sign-in, Nova instance dashboard, and bundled noVNC console.
+
+---
+
+## 📄 License & third-party
+
+The bundled [noVNC](https://github.com/novnc/noVNC) client is licensed under MPL 2.0 — see [`DreamCompute/Resources/Console/novnc/LICENSE.txt`](DreamCompute/Resources/Console/novnc/LICENSE.txt).
+
+DreamCompute and DreamHost are trademarks of DreamHost, LLC. This project is an independent client and is not affiliated with or endorsed by DreamHost.
