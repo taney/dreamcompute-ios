@@ -884,6 +884,45 @@ final class ConsoleKeyboardSessionTests: XCTestCase {
 }
 
 final class ConsoleClipboardTests: XCTestCase {
+    func testPasteAsTypedFormattingAndKeystrokes() {
+        XCTAssertEqual(PasteAsTypedText.trim("\n  uname -a\nUbuntu!  \n\n"), "uname -a\nUbuntu!")
+        XCTAssertEqual(PasteAsTypedText.trim("   \n\n"), "")
+        XCTAssertEqual(PasteAsTypedText.singleLine("uname\n-a\n"), "uname -a")
+        XCTAssertEqual(PasteAsTypedText.singleLine("echo\thello\nworld"), "echo hello world")
+        XCTAssertEqual(PasteAsTypedText.lineCount(""), 0)
+        XCTAssertEqual(PasteAsTypedText.lineCount("one\ntwo\n"), 3)
+
+        XCTAssertEqual(PasteAsTypedText.textToType("ls -la", pressEnter: false), "ls -la")
+        XCTAssertEqual(PasteAsTypedText.textToType("ls -la", pressEnter: true), "ls -la\n")
+        XCTAssertEqual(PasteAsTypedText.textToType("ls -la\n", pressEnter: true), "ls -la\n")
+
+        let withoutEnter = RFBKeyEvent.strokes(forText: PasteAsTypedText.textToType("A!", pressEnter: false))
+        XCTAssertEqual(withoutEnter, RFBKeyEvent.strokes(forText: "A!"))
+        XCTAssertFalse(withoutEnter.contains(RFBKeyStroke(keysym: RFBKeyEvent.returnKey, down: true)))
+
+        let withEnter = RFBKeyEvent.strokes(forText: PasteAsTypedText.textToType("A!", pressEnter: true))
+        XCTAssertEqual(
+            Array(withEnter.suffix(2)),
+            [
+                RFBKeyStroke(keysym: RFBKeyEvent.returnKey, down: true),
+                RFBKeyStroke(keysym: RFBKeyEvent.returnKey, down: false)
+            ]
+        )
+
+        let multiline = RFBKeyEvent.strokes(forText: "a\tb\n")
+        XCTAssertEqual(
+            multiline,
+            RFBKeyEvent.strokes(forText: "a")
+                + RFBKeyEvent.tap(RFBKeyEvent.tab)
+                + RFBKeyEvent.strokes(forText: "b")
+                + RFBKeyEvent.tap(RFBKeyEvent.returnKey)
+        )
+        XCTAssertEqual(
+            RFBKeyEvent.packets(for: RFBKeyEvent.strokes(forText: "A")).first,
+            Data([0x04, 0x01, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xE1])
+        )
+    }
+
     func testPasteNormalizationKeepsCommandsAndFixesNewlines() {
         XCTAssertEqual(ConsolePasteText.normalize("uname -a\r\nUbuntu!\r"), "uname -a\nUbuntu!\n")
         XCTAssertEqual(ConsolePasteText.normalize("‘A’ “B” –C—"), "'A' \"B\" -C-")

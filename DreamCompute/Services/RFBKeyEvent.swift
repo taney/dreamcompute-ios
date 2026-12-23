@@ -119,11 +119,11 @@ enum RFBKeyEvent {
 
 enum AppVersion {
     static var marketing: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.9"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0.10"
     }
 
     static var build: String {
-        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "10"
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "11"
     }
 
     static var display: String {

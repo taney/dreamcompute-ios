@@ -10,6 +10,47 @@ enum ConsolePasteText {
     }
 }
 
+/// Formatting applied in the Paste as Typed sheet before any key is sent.
+enum PasteAsTypedText {
+    /// Strips leading and trailing whitespace and blank lines.
+    static func trim(_ text: String) -> String {
+        var lines = ConsolePasteText.normalize(text)
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map(String.init)
+        while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeFirst()
+        }
+        while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty {
+            lines.removeLast()
+        }
+        return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Collapses line breaks and tabs into single spaces.
+    static func singleLine(_ text: String) -> String {
+        ConsolePasteText.normalize(text)
+            .replacingOccurrences(of: "\n", with: " ")
+            .replacingOccurrences(of: "\t", with: " ")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+    }
+
+    static func applyingEnterSuffix(_ text: String, enabled: Bool) -> String {
+        let normalized = ConsolePasteText.normalize(text)
+        guard enabled, !normalized.hasSuffix("\n") else { return normalized }
+        return normalized + "\n"
+    }
+
+    static func textToType(_ text: String, pressEnter: Bool) -> String {
+        applyingEnterSuffix(text, enabled: pressEnter)
+    }
+
+    static func lineCount(_ text: String) -> Int {
+        if text.isEmpty { return 0 }
+        return text.split(separator: "\n", omittingEmptySubsequences: false).count
+    }
+}
+
 enum RFBClientCutText {
     static let messageType: UInt8 = 6
 

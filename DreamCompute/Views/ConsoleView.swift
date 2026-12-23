@@ -12,6 +12,7 @@ struct ConsoleView: View {
     @State private var showKeyboardBar = true
     @State private var showClipboard = false
     @State private var showCopySheet = false
+    @State private var showPasteAsTyped = false
     @State private var copyImage: UIImage?
     @State private var recognizedText = ""
     @State private var isRecognizing = false
@@ -125,6 +126,13 @@ struct ConsoleView: View {
         .sheet(isPresented: $showFunctionKeys) {
             functionKeySheet
                 .presentationDetents([.medium])
+        }
+        .sheet(isPresented: $showPasteAsTyped) {
+            PasteAsTypedSheet { text in
+                controller.typeClipboard(text)
+                let lines = PasteAsTypedText.lineCount(text)
+                showToast(text.isEmpty ? "Nothing to type" : "Typed \(text.count) chars · \(lines) lines")
+            }
         }
         .onChange(of: viewport) { _, _ in
             scheduleRefit()
@@ -292,6 +300,7 @@ struct ConsoleView: View {
                     }
                     Button("Copy") { beginCopyFromConsole() }
                     Button("Paste") { pasteFromClipboard() }
+                    Button("Paste as Typed") { showPasteAsTyped = true }
                 }
                 if model.consoleSession?.originalURL != nil {
                     Button(useRawHorizon ? "Bundled Console" : "Web Fallback") {
@@ -348,6 +357,10 @@ struct ConsoleView: View {
             .font(.caption.weight(.semibold))
             .buttonStyle(.bordered)
             .tint(.white)
+            Button("Paste as Typed") { showPasteAsTyped = true }
+                .font(.caption.weight(.semibold))
+                .buttonStyle(.bordered)
+                .tint(.white)
         }
         .padding(10)
         .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
@@ -399,6 +412,7 @@ struct ConsoleView: View {
                 compactKey("→") { send("Right") }
                 compactKey("Copy") { beginCopyFromConsole() }
                 compactKey("Paste") { pasteFromClipboard() }
+                compactKey("Paste as Typed") { showPasteAsTyped = true }
                 compactKey("Type") {
                     let text = clipboardText.isEmpty ? (UIPasteboard.general.string ?? "") : clipboardText
                     controller.typeClipboard(text)
