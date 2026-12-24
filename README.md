@@ -119,7 +119,7 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ### ✅ Tests
 
-**61 unit tests** covering Keystone, Nova, console copy/scrollback, SSH defaults, and serial console request bodies.
+**61/61 unit tests passing** on Xcode 27.2 for v1.0.11 (build 12).
 
 ---
 

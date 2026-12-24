@@ -91,7 +91,7 @@ targets:
 packages:
   SwiftTerm:
     url: https://github.com/migueldeicaza/SwiftTerm
-    exactVersion: 1.19.0
+    exactVersion: 1.18.0
   Citadel:
     url: https://github.com/orlandos-nl/Citadel
     exactVersion: 0.12.0

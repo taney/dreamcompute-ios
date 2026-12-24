@@ -403,7 +403,7 @@
 			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm";
 			requirement = {
 				kind = exactVersion;
-				version = 1.19.0;
+				version = 1.18.0;
 			};
 		};
 		C33A0002B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "Citadel" */ = {
