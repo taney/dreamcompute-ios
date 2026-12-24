@@ -5,16 +5,16 @@
 <h1 align="center">DreamCompute for iOS</h1>
 
 <p align="center">
-  <img alt="Version 1.0.10 (build 11)" src="https://img.shields.io/badge/version-1.0.10%20(build%2011)-4f6df5">
+  <img alt="Version 1.0.11 (build 12)" src="https://img.shields.io/badge/version-1.0.11%20(build%2012)-4f6df5">
   <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
   <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
-  <img alt="Tests 55/55 passing" src="https://img.shields.io/badge/unit%20tests-55%2F55%20passing-14b8a6">
+  <img alt="Tests 61/61 passing" src="https://img.shields.io/badge/unit%20tests-61%2F61%20passing-14b8a6">
 </p>
 
-**DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage your Ubuntu cloud instances from iPhone, open an interactive noVNC hypervisor console, and type clipboard text into the guest with the **Paste as Typed** review box — all behind an optional Face ID / Touch ID app lock.
+**DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage your Ubuntu cloud instances from iPhone, open an interactive noVNC hypervisor console, connect over SSH or the Nova serial console, and type clipboard text into the guest with the **Paste as Typed** review box — all behind an optional Face ID / Touch ID app lock.
 
 - **Bundle ID:** `co.taney.dreamcompute`
-- **Current version:** `1.0.10` (build `11`)
+- **Current version:** `1.0.11` (build `12`)
 - **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
 ---
@@ -27,6 +27,13 @@
 | **Direct download** | [DreamCompute-v1.0.10-b11-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.10-b11/DreamCompute-v1.0.10-b11-unsigned.ipa) (unsigned, 1,184,615 bytes) |
 | **Highlights** | New cupped DreamHost crescent app icon · **Paste as Typed** review sheet · Settings → About shows **Version 1.0.10 (11)** |
 
+### What's new in 1.0.11
+
+- **SSH terminal:** connect to the instance public IP with a password or OpenSSH private key. SwiftTerm keeps a full scrollback buffer, supports selecting text directly on the terminal, and offers **Copy Screen** and **Copy All** with exact characters.
+- **Serial console:** requests Nova `remote-consoles` (`protocol: serial`, `type: serial`) and falls back to `os-getSerialConsole`. DreamCompute documents noVNC; serial works only when the cloud enables `nova-serialproxy`.
+- **VNC copy:** **Copy Screen** and **Copy All**, a scrollback cache of OCR snapshots while you page the guest console, English-only Vision recognition, and cleanup of Cyrillic/accented monospace mistakes. VNC remains a framebuffer, so it cannot recover characters that were never captured.
+- **Version display:** Settings → About shows **Version 1.0.11 (12)**.
+
 ### What's new in 1.0.10
 
 - **New app icon:** the cupped DreamHost crescent artwork (1024×1024).
@@ -38,7 +45,8 @@
 ## ✨ Features
 
 - **OpenStack / DreamCompute instance management** — Keystone v3 username/password sign-in, project discovery, openrc.sh import, and a Nova instances dashboard with status, flavor, image, and IP details, power actions (start, stop, soft/hard reboot), and the console log.
-- **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar (Esc, Tab, Ctrl, Alt, Scroll, Shift+PgUp/PgDn), Caps Lock reset from QEMU LED state, QEMU extended key events, console copy with Live Text / OCR, and a Web Fallback to Nova's raw console URL.
+- **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar (Esc, Tab, Ctrl, Alt, Scroll, Shift+PgUp/PgDn), Caps Lock reset from QEMU LED state, QEMU extended key events, **Copy Screen** / **Copy All** with cached OCR and Live Text selection, and a Web Fallback to Nova's raw console URL.
+- **SSH and serial terminals** — WebSSH-style sessions with scrollback, direct text selection, **Copy Screen**, and **Copy All**. SSH needs the instance address plus a password or OpenSSH key. Serial uses Nova's websocket proxy when the deployment exposes it.
 - **Paste as Typed** — a formatting and review box before any keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
 - **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled.
 - **Native iPhone Duo layout** — edge-to-edge, full-bleed layout that adapts between compact iPhone widths and the unfolded iPhone Duo display, with no letterboxing.
@@ -111,11 +119,15 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ### ✅ Tests
 
-**55/55 unit tests passing** on Xcode 27.2 for v1.0.10 (build 11).
+**61 unit tests** covering Keystone, Nova, console copy/scrollback, SSH defaults, and serial console request bodies.
 
 ---
 
 ## 📝 Changelog
+
+### v1.0.11 (build 12)
+- Added SSH and serial terminals with scrollback, direct selection, Copy Screen, and Copy All.
+- Improved VNC copy with Copy Screen / Copy All, OCR scrollback caching, and English-only monospace cleanup.
 
 ### v1.0.10 (build 11)
 - New cupped DreamHost crescent app icon.
@@ -157,5 +169,7 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 ## 📄 License & third-party
 
 The bundled [noVNC](https://github.com/novnc/noVNC) client is licensed under MPL 2.0 — see [`DreamCompute/Resources/Console/novnc/LICENSE.txt`](DreamCompute/Resources/Console/novnc/LICENSE.txt).
+
+SSH uses [Citadel](https://github.com/orlandos-nl/Citadel) and the terminal view uses [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm).
 
 DreamCompute and DreamHost are trademarks of DreamHost, LLC. This project is an independent client and is not affiliated with or endorsed by DreamHost.

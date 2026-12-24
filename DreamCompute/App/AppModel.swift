@@ -34,6 +34,11 @@ final class AppModel: ObservableObject {
     @Published var showSettings = false
     @Published var consoleServer: CloudServer?
     @Published var consoleSession: ParsedConsole?
+    @Published var sshServer: CloudServer?
+    @Published var sshLogin: SSHLogin?
+    @Published var serialServer: CloudServer?
+    @Published var serialSession: ParsedConsole?
+    @Published var pendingSSHServer: CloudServer?
     @Published var logServer: CloudServer?
     @Published var consoleLogText = ""
     @Published var pendingPower: (server: CloudServer, action: PowerAction)?
@@ -199,6 +204,10 @@ final class AppModel: ObservableObject {
         projects = []
         authSession = nil
         consoleServer = nil
+        sshServer = nil
+        serialServer = nil
+        pendingSSHServer = nil
+        SSHCredentialStore.deleteAll()
         password = ""
         pendingRestore = nil
         KeychainStore.delete()
@@ -358,6 +367,50 @@ final class AppModel: ObservableObject {
             consoleServer = server
         } catch {
             errorMessage = error.localizedDescription
+        }
+    }
+
+    func openSSH(for server: CloudServer) {
+        selectedServerID = server.id
+        if isDemo {
+            sshLogin = SSHLogin.defaults(for: server)
+            sshServer = server
+            return
+        }
+        pendingSSHServer = server
+    }
+
+    func connectSSH(login: SSHLogin, server: CloudServer) {
+        sshLogin = login
+        sshServer = server
+        pendingSSHServer = nil
+    }
+
+    func openSerial(for server: CloudServer) {
+        Task { await openSerialAsync(for: server) }
+    }
+
+    func openSerialAsync(for server: CloudServer) async {
+        selectedServerID = server.id
+        if isDemo {
+            serialSession = ParsedConsole(
+                originalURL: URL(string: "wss://iad2.dreamcompute.com:6083/?token=demo-\(server.id)")!,
+                websocketURL: URL(string: "wss://iad2.dreamcompute.com:6083/?token=demo-\(server.id)")!,
+                token: "demo-\(server.id)"
+            )
+            serialServer = server
+            return
+        }
+        isBusy = true
+        defer { isBusy = false }
+        do {
+            let parsed = try await withReauth { session in
+                try await self.client.serialConsole(session: session, serverID: server.id)
+            }
+            serialSession = parsed
+            serialServer = server
+        } catch {
+            errorMessage = "Serial console is unavailable for this instance. DreamCompute documents noVNC; serial needs nova-serialproxy. \(error.localizedDescription)"
         }
     }
 

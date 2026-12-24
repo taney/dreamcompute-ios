@@ -54,6 +54,17 @@ private struct ProtectedRoot: View {
         .fullScreenCover(item: $model.consoleServer) { server in
             ConsoleView(server: server)
         }
+        .fullScreenCover(item: $model.sshServer) { server in
+            TerminalConsoleView(server: server, kind: .ssh, sshLogin: model.sshLogin)
+        }
+        .fullScreenCover(item: $model.serialServer) { server in
+            TerminalConsoleView(server: server, kind: .serial, serialConsole: model.serialSession)
+        }
+        .sheet(item: $model.pendingSSHServer) { server in
+            SSHConnectSheet(server: server) { login in
+                model.connectSSH(login: login, server: server)
+            }
+        }
         .alert("Power action", isPresented: Binding(
             get: { model.pendingPower != nil },
             set: { if !$0 { model.pendingPower = nil } }

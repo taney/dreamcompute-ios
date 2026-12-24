@@ -187,6 +187,28 @@ final class OpenStackClient {
         }
     }
 
+    func serialConsole(session auth: AuthenticatedSession, serverID: String) async throws -> ParsedConsole {
+        do {
+            let data = try await novaPOST(
+                auth: auth,
+                path: "/servers/\(serverID)/remote-consoles",
+                body: NovaDecoder.serialConsoleBody(),
+                extraHeaders: ["X-OpenStack-Nova-API-Version": "2.6"]
+            )
+            let url = try NovaDecoder.decodeRemoteConsoleURL(data)
+            return try ConsoleURLParser.parse(url)
+        } catch {
+            let data = try await novaPOST(
+                auth: auth,
+                path: "/servers/\(serverID)/action",
+                body: NovaDecoder.legacySerialConsoleBody(),
+                extraHeaders: [:]
+            )
+            let url = try NovaDecoder.decodeRemoteConsoleURL(data)
+            return try ConsoleURLParser.parse(url)
+        }
+    }
+
     private func requestUnscopedToken(keystone: URL, credentials: StoredCredentials) async throws -> (token: String, body: KeystoneTokenBody) {
         let url = join(base: keystone, path: "/auth/tokens")
         var request = URLRequest(url: url)

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct ConsoleLogView: View {
     @EnvironmentObject private var model: AppModel
@@ -19,6 +20,12 @@ struct ConsoleLogView: View {
             .navigationTitle("\(server.name) log")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Copy All") {
+                        UIPasteboard.general.string = model.consoleLogText
+                    }
+                    .disabled(model.consoleLogText.isEmpty)
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Done") { dismiss() }
                 }

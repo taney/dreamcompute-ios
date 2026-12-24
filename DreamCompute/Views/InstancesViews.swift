@@ -163,12 +163,35 @@ struct InstanceDetailView: View {
                 .buttonStyle(.borderedProminent)
 
                 Button {
+                    model.openSSH(for: server)
+                } label: {
+                    Label("Open SSH", systemImage: "terminal")
+                        .font(.headline)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 10)
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(.green)
+
+                Button {
+                    model.openSerial(for: server)
+                } label: {
+                    Label("Serial Console", systemImage: "cable.connector")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+
+                Button {
                     model.loadConsoleLog(for: server)
                 } label: {
                     Label("Console Log", systemImage: "text.alignleft")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+
+                Text("SSH and Serial keep a full scrollback buffer with Copy Screen, Copy All, and direct text selection. VNC remains available for boot and recovery.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
 
                 powerGrid
 

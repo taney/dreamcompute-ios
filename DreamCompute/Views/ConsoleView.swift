@@ -15,7 +15,10 @@ struct ConsoleView: View {
     @State private var showPasteAsTyped = false
     @State private var copyImage: UIImage?
     @State private var recognizedText = ""
+    @State private var allRecognizedText = ""
     @State private var isRecognizing = false
+    @State private var scrollbackCache = VNCScrollbackCache()
+    @State private var cacheTask: Task<Void, Never>?
     @State private var clipboardText = ""
     @State private var remoteClipboard = ""
     @State private var showRemoteClipboardPill = false
@@ -95,10 +98,16 @@ struct ConsoleView: View {
             ConsoleCopySheet(
                 image: $copyImage,
                 recognizedText: $recognizedText,
+                allRecognizedText: $allRecognizedText,
                 isRecognizing: $isRecognizing,
-                onCopyAll: {
+                onCopyScreen: {
                     UIPasteboard.general.string = recognizedText
-                    showToast("Copied \(recognizedText.count) chars")
+                    showToast("Copied screen · \(recognizedText.count) chars")
+                },
+                onCopyAll: {
+                    let text = allRecognizedText.isEmpty ? recognizedText : allRecognizedText
+                    UIPasteboard.general.string = text
+                    showToast("Copied all · \(text.count) chars")
                 }
             )
         }
@@ -170,6 +179,7 @@ struct ConsoleView: View {
             controller.useFallback = useRawHorizon
             controller.setScrollMode(scrollMode)
             scheduleRefit()
+            startScrollbackCache()
         }
         .onChange(of: useRawHorizon) { _, fallback in
             controller.useFallback = fallback
@@ -179,6 +189,7 @@ struct ConsoleView: View {
         }
         .onDisappear {
             isKeyboardActive = false
+            cacheTask?.cancel()
             controller.closeNativeSocket()
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { notification in
@@ -299,6 +310,7 @@ struct ConsoleView: View {
                         controller.resetZoom()
                     }
                     Button("Copy") { beginCopyFromConsole() }
+                    Button("Select Text") { beginCopyFromConsole() }
                     Button("Paste") { pasteFromClipboard() }
                     Button("Paste as Typed") { showPasteAsTyped = true }
                 }
@@ -411,6 +423,7 @@ struct ConsoleView: View {
                 compactKey("←") { send("Left") }
                 compactKey("→") { send("Right") }
                 compactKey("Copy") { beginCopyFromConsole() }
+                compactKey("Select") { beginCopyFromConsole() }
                 compactKey("Paste") { pasteFromClipboard() }
                 compactKey("Paste as Typed") { showPasteAsTyped = true }
                 compactKey("Type") {
@@ -608,14 +621,35 @@ struct ConsoleView: View {
         copyImage = nil
         showCopySheet = true
         Task { @MainActor in
-            let image = await controller.captureFramebuffer()
-            copyImage = image
-            if let image {
-                recognizedText = await ConsoleTextRecognition.recognize(image)
-            } else {
-                recognizedText = ""
-            }
+            await captureAndRecognize(showProgress: true)
+        }
+    }
+
+    @MainActor
+    private func captureAndRecognize(showProgress: Bool) async {
+        let image = await controller.captureFramebuffer()
+        copyImage = image
+        if let image {
+            let text = await ConsoleTextRecognition.recognize(image)
+            recognizedText = text
+            scrollbackCache.ingest(screen: text)
+            allRecognizedText = scrollbackCache.allText
+        } else if showProgress {
+            recognizedText = ""
+        }
+        if showProgress {
             isRecognizing = false
+        }
+    }
+
+    private func startScrollbackCache() {
+        cacheTask?.cancel()
+        cacheTask = Task { @MainActor in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 2_400_000_000)
+                guard !Task.isCancelled, !showCopySheet else { continue }
+                await captureAndRecognize(showProgress: false)
+            }
         }
     }
 
