@@ -1117,3 +1117,80 @@ final class BiometricLockManagerTests: XCTestCase {
         )
     }
 }
+
+final class ConsoleScrollbackTests: XCTestCase {
+    func testScreenTextKeepsVisibleRows() {
+        let all = (1...8).map { "line \($0)" }.joined(separator: "\n")
+        XCTAssertEqual(
+            ConsoleScrollback.screenText(fromAll: all, rows: 3),
+            "line 6\nline 7\nline 8"
+        )
+        XCTAssertEqual(ConsoleScrollback.copyAllText(all + "\n\n"), all)
+    }
+
+    func testStitchOverlappingScreensKeepsEarlierOutput() {
+        let first = "alpha\nbravo\ncharlie\ndelta"
+        let scrolled = "bravo\ncharlie\ndelta\necho"
+        XCTAssertEqual(
+            ConsoleScrollback.stitch(existing: first, incoming: scrolled),
+            "alpha\nbravo\ncharlie\ndelta\necho"
+        )
+        let earlier = "zero\nalpha\nbravo"
+        XCTAssertEqual(
+            ConsoleScrollback.stitch(existing: first, incoming: earlier),
+            "zero\nalpha\nbravo\ncharlie\ndelta"
+        )
+    }
+
+    func testOCRCleanupFixesLsListingGarbage() {
+        let garbled = """
+        -РШ-r--r--  1 root root 62 Dec 21 20:2ęą config.configurable
+        -rw-r--r--  1 root root 1935 Dec 21 20:2ęą hostkey.ser
+        """
+        let cleaned = ConsoleOCRCleanup.cleanup(garbled)
+        XCTAssertTrue(cleaned.contains("-rw-r--r--"))
+        XCTAssertFalse(cleaned.contains("Р"))
+        XCTAssertFalse(cleaned.contains("Ш"))
+        XCTAssertFalse(cleaned.contains("ę"))
+        XCTAssertFalse(cleaned.contains("ą"))
+    }
+
+    func testSerialConsoleBodiesAndURLParsing() throws {
+        let modern = try JSONSerialization.jsonObject(with: NovaDecoder.serialConsoleBody()) as! [String: Any]
+        let remote = modern["remote_console"] as! [String: Any]
+        XCTAssertEqual(remote["protocol"] as? String, "serial")
+        XCTAssertEqual(remote["type"] as? String, "serial")
+
+        let legacy = try JSONSerialization.jsonObject(with: NovaDecoder.legacySerialConsoleBody()) as! [String: Any]
+        let action = legacy["os-getSerialConsole"] as! [String: Any]
+        XCTAssertEqual(action["type"] as? String, "serial")
+
+        let parsed = try ConsoleURLParser.parse("wss://iad2.dreamcompute.com:6083/?token=serial-token")
+        XCTAssertEqual(parsed.websocketURL.absoluteString, "wss://iad2.dreamcompute.com:6083/?token=serial-token")
+        XCTAssertEqual(parsed.token, "serial-token")
+
+        let ws = try ConsoleURLParser.parse("ws://iad2.dreamcompute.com:6083/?token=plain")
+        XCTAssertEqual(ws.websocketURL.scheme, "ws")
+        XCTAssertEqual(ws.token, "plain")
+    }
+
+    func testSSHLoginDefaultsUseUbuntuAndPublicIP() {
+        let login = SSHLogin.defaults(for: DemoData.servers[0])
+        XCTAssertEqual(login.username, "ubuntu")
+        XCTAssertEqual(login.port, 22)
+        XCTAssertEqual(login.host, "173.236.214.21")
+        XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"))
+        XCTAssertEqual(SSHKeyImport.ImportError.pemNeedsConversion.errorDescription?.contains("OpenSSH"), true)
+    }
+
+    func testSerialWebSocketRequestAdvertisesBinaryAndBase64() {
+        let consoleURL = URL(string: "wss://iad2.dreamcompute.com:6083/?token=serial-token")!
+        let request = ConsoleWebSocketBridge.makeRequest(
+            websocketURL: consoleURL,
+            consoleURL: consoleURL,
+            token: "serial-token",
+            protocols: ["binary", "base64"]
+        )
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "binary, base64")
+    }
+}

@@ -12,9 +12,16 @@ enum ConsoleWebSocketBridge {
         return "\(scheme)://\(host)"
     }
 
-    static func makeRequest(websocketURL: URL, consoleURL: URL, token: String?) -> URLRequest {
+    static func makeRequest(
+        websocketURL: URL,
+        consoleURL: URL,
+        token: String?,
+        protocols: [String] = [binaryProtocol]
+    ) -> URLRequest {
         var request = URLRequest(url: websocketURL)
-        request.setValue(binaryProtocol, forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        if !protocols.isEmpty {
+            request.setValue(protocols.joined(separator: ", "), forHTTPHeaderField: "Sec-WebSocket-Protocol")
+        }
         request.setValue(origin(for: consoleURL), forHTTPHeaderField: "Origin")
         if let token, !token.isEmpty {
             request.setValue("token=\(token)", forHTTPHeaderField: "Cookie")
@@ -60,7 +67,12 @@ final class ConsoleWebSocketSession: NSObject, URLSessionWebSocketDelegate {
 
     var isOpen: Bool { opened && task?.state == .running }
 
-    func connect(websocketURL: URL, consoleURL: URL, token: String?) {
+    func connect(
+        websocketURL: URL,
+        consoleURL: URL,
+        token: String?,
+        protocols: [String] = [ConsoleWebSocketBridge.binaryProtocol]
+    ) {
         disconnect(code: 1000, reason: "replaced")
         generation += 1
         let current = generation
@@ -69,7 +81,8 @@ final class ConsoleWebSocketSession: NSObject, URLSessionWebSocketDelegate {
         let request = ConsoleWebSocketBridge.makeRequest(
             websocketURL: websocketURL,
             consoleURL: consoleURL,
-            token: token
+            token: token,
+            protocols: protocols
         )
         let configuration = URLSessionConfiguration.default
         configuration.httpCookieStorage = HTTPCookieStorage.shared

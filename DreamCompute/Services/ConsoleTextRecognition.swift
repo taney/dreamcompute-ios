@@ -6,10 +6,11 @@ enum ConsoleTextRecognition {
         guard let source = image.cgImage else { return "" }
         return await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                let prepared = scaledForOCR(source) ?? source
+                let prepared = preparedForOCR(source) ?? source
                 let original = recognizeSync(prepared)
                 let invertedText = inverted(prepared).map(recognizeSync) ?? ""
-                continuation.resume(returning: preferred(original, invertedText))
+                let best = preferred(original, invertedText)
+                continuation.resume(returning: ConsoleOCRCleanup.cleanup(best))
             }
         }
     }
@@ -32,6 +33,12 @@ enum ConsoleTextRecognition {
         }
         request.recognitionLevel = .accurate
         request.usesLanguageCorrection = false
+        request.recognitionLanguages = ["en-US"]
+        request.automaticallyDetectsLanguage = false
+        request.customWords = [
+            "drwxr-xr-x", "drwxr-xr-x", "-rw-r--r--", "root", "ubuntu",
+            "config.configurable", "hostkey.ser", "lastbackup.dat"
+        ]
         let handler = VNImageRequestHandler(cgImage: cgImage, options: [:])
         try? handler.perform([request])
         return recognized
@@ -47,16 +54,16 @@ enum ConsoleTextRecognition {
         text.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.count
     }
 
-    private static func scaledForOCR(_ image: CGImage) -> CGImage? {
-        guard image.width < 1800 else { return image }
-        return render(image, scale: 2, invert: false)
+    private static func preparedForOCR(_ image: CGImage) -> CGImage? {
+        let scale = image.width < 2200 ? 2 : 1
+        return render(image, scale: scale, invert: false, contrast: true)
     }
 
     private static func inverted(_ image: CGImage) -> CGImage? {
-        render(image, scale: 1, invert: true)
+        render(image, scale: 1, invert: true, contrast: true)
     }
 
-    private static func render(_ image: CGImage, scale: Int, invert: Bool) -> CGImage? {
+    private static func render(_ image: CGImage, scale: Int, invert: Bool, contrast: Bool) -> CGImage? {
         let width = image.width * scale
         let height = image.height * scale
         guard let context = CGContext(
@@ -68,17 +75,36 @@ enum ConsoleTextRecognition {
             space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
         ) else { return nil }
-        context.interpolationQuality = .high
+        context.interpolationQuality = .none
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
-        if invert, let data = context.data {
+        if (invert || contrast), let data = context.data {
             let count = context.bytesPerRow * height
             let pixels = data.bindMemory(to: UInt8.self, capacity: count)
             for index in stride(from: 0, to: count, by: 4) {
-                pixels[index] = 255 &- pixels[index]
-                pixels[index + 1] = 255 &- pixels[index + 1]
-                pixels[index + 2] = 255 &- pixels[index + 2]
+                var r = pixels[index]
+                var g = pixels[index + 1]
+                var b = pixels[index + 2]
+                if invert {
+                    r = 255 &- r
+                    g = 255 &- g
+                    b = 255 &- b
+                }
+                if contrast {
+                    r = stretch(r)
+                    g = stretch(g)
+                    b = stretch(b)
+                }
+                pixels[index] = r
+                pixels[index + 1] = g
+                pixels[index + 2] = b
             }
         }
         return context.makeImage()
+    }
+
+    private static func stretch(_ value: UInt8) -> UInt8 {
+        if value < 48 { return 0 }
+        if value > 208 { return 255 }
+        return value
     }
 }

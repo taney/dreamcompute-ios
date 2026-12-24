@@ -7,6 +7,14 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A11E0001B2C3D4E5F6071829 /* ConsoleScrollback.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0001B2C3D4E5F6071829 /* ConsoleScrollback.swift */; };
+		A11E0002B2C3D4E5F6071829 /* SSHCredentialStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0002B2C3D4E5F6071829 /* SSHCredentialStore.swift */; };
+		A11E0003B2C3D4E5F6071829 /* SSHSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0003B2C3D4E5F6071829 /* SSHSession.swift */; };
+		A11E0004B2C3D4E5F6071829 /* SerialConsoleSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0004B2C3D4E5F6071829 /* SerialConsoleSession.swift */; };
+		A11E0005B2C3D4E5F6071829 /* SSHConnectSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0005B2C3D4E5F6071829 /* SSHConnectSheet.swift */; };
+		A11E0006B2C3D4E5F6071829 /* TerminalConsoleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B22F0006B2C3D4E5F6071829 /* TerminalConsoleView.swift */; };
+		F66D0001B2C3D4E5F6071829 /* SwiftTerm in Frameworks */ = {isa = PBXBuildFile; productRef = D44B0001B2C3D4E5F6071829 /* SwiftTerm */; };
+		F66D0002B2C3D4E5F6071829 /* Citadel in Frameworks */ = {isa = PBXBuildFile; productRef = D44B0002B2C3D4E5F6071829 /* Citadel */; };
 		023C8AE67B708E5685732906 /* ConsoleTextRecognition.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB7599CF947CEB743F01E518 /* ConsoleTextRecognition.swift */; };
 		078F532FD76D9347CE0DF2D3 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D51A22590CBC46FF904E9C06 /* RootView.swift */; };
 		083CD5F3227DCF0863BCC89F /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 890DC44CE1293E8CB4D81A72 /* KeychainStore.swift */; };
@@ -56,6 +64,12 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
+		B22F0001B2C3D4E5F6071829 /* ConsoleScrollback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleScrollback.swift; sourceTree = "<group>"; };
+		B22F0002B2C3D4E5F6071829 /* SSHCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHCredentialStore.swift; sourceTree = "<group>"; };
+		B22F0003B2C3D4E5F6071829 /* SSHSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHSession.swift; sourceTree = "<group>"; };
+		B22F0004B2C3D4E5F6071829 /* SerialConsoleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SerialConsoleSession.swift; sourceTree = "<group>"; };
+		B22F0005B2C3D4E5F6071829 /* SSHConnectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHConnectSheet.swift; sourceTree = "<group>"; };
+		B22F0006B2C3D4E5F6071829 /* TerminalConsoleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalConsoleView.swift; sourceTree = "<group>"; };
 		0A001B409BF9604D35A0B189 /* SignInView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SignInView.swift; sourceTree = "<group>"; };
 		0EB17C644E3F144B617A0E9E /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		10330A4E4EE146F89A7E48F0 /* ConsoleViewport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleViewport.swift; sourceTree = "<group>"; };
@@ -111,6 +125,8 @@
 				D51A22590CBC46FF904E9C06 /* RootView.swift */,
 				311AE1DE3F2918E938B17053 /* SettingsView.swift */,
 				0A001B409BF9604D35A0B189 /* SignInView.swift */,
+				B22F0005B2C3D4E5F6071829 /* SSHConnectSheet.swift */,
+				B22F0006B2C3D4E5F6071829 /* TerminalConsoleView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -155,6 +171,10 @@
 				8C5F53A51135725E8F7F2152 /* RFBKeyEvent.swift */,
 				C8C777DDFCDB877AE7FBF11A /* RFBPointerEvent.swift */,
 				80EE1964840C879260DD1F7C /* RFBQEMUExtendedKeyEvent.swift */,
+				B22F0001B2C3D4E5F6071829 /* ConsoleScrollback.swift */,
+				B22F0002B2C3D4E5F6071829 /* SSHCredentialStore.swift */,
+				B22F0003B2C3D4E5F6071829 /* SSHSession.swift */,
+				B22F0004B2C3D4E5F6071829 /* SerialConsoleSession.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -215,6 +235,7 @@
 			buildConfigurationList = 3406E20B3D8CE3C6F3887790 /* Build configuration list for PBXNativeTarget "DreamCompute" */;
 			buildPhases = (
 				C8C27A11192078403D4F339B /* Sources */,
+				E55C0001B2C3D4E5F6071829 /* Frameworks */,
 				B32011CA1BB02F67701FF408 /* Resources */,
 			);
 			buildRules = (
@@ -223,6 +244,8 @@
 			);
 			name = DreamCompute;
 			packageProductDependencies = (
+				D44B0001B2C3D4E5F6071829 /* SwiftTerm */,
+				D44B0002B2C3D4E5F6071829 /* Citadel */,
 			);
 			productName = DreamCompute;
 			productReference = B1609B532B5D03B96FDEDF9F /* DreamCompute.app */;
@@ -270,6 +293,10 @@
 			mainGroup = CA2DE8E3EAD786F87FCAF0C6;
 			minimizedProjectReferenceProxies = 1;
 			preferredProjectObjectVersion = 77;
+			packageReferences = (
+				C33A0001B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "SwiftTerm" */,
+				C33A0002B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "Citadel" */,
+			);
 			productRefGroup = 182ADD0FBB2C8DBF71905BE5 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
@@ -330,6 +357,12 @@
 				078F532FD76D9347CE0DF2D3 /* RootView.swift in Sources */,
 				A7B3F70F97160B61B90FB537 /* SettingsView.swift in Sources */,
 				D3B8953E9297CB82D5C17D9D /* SignInView.swift in Sources */,
+				A11E0001B2C3D4E5F6071829 /* ConsoleScrollback.swift in Sources */,
+				A11E0002B2C3D4E5F6071829 /* SSHCredentialStore.swift in Sources */,
+				A11E0003B2C3D4E5F6071829 /* SSHSession.swift in Sources */,
+				A11E0004B2C3D4E5F6071829 /* SerialConsoleSession.swift in Sources */,
+				A11E0005B2C3D4E5F6071829 /* SSHConnectSheet.swift in Sources */,
+				A11E0006B2C3D4E5F6071829 /* TerminalConsoleView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -350,6 +383,51 @@
 			targetProxy = 73487EE4E4A63D84F720336C /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
+
+
+/* Begin PBXFrameworksBuildPhase section */
+		E55C0001B2C3D4E5F6071829 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F66D0001B2C3D4E5F6071829 /* SwiftTerm in Frameworks */,
+				F66D0002B2C3D4E5F6071829 /* Citadel in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		C33A0001B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "SwiftTerm" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/migueldeicaza/SwiftTerm";
+			requirement = {
+				kind = exactVersion;
+				version = 1.18.0;
+			};
+		};
+		C33A0002B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "Citadel" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/orlandos-nl/Citadel";
+			requirement = {
+				kind = exactVersion;
+				version = 0.12.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		D44B0001B2C3D4E5F6071829 /* SwiftTerm */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C33A0001B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "SwiftTerm" */;
+			productName = SwiftTerm;
+		};
+		D44B0002B2C3D4E5F6071829 /* Citadel */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C33A0002B2C3D4E5F6071829 /* XCRemoteSwiftPackageReference "Citadel" */;
+			productName = Citadel;
+		};
+/* End XCSwiftPackageProductDependency section */
 
 /* Begin XCBuildConfiguration section */
 		1C57D8E9F5C46F46030EC291 /* Debug */ = {
@@ -425,7 +503,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -439,7 +517,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.11;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -502,7 +580,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 11;
+				CURRENT_PROJECT_VERSION = 12;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -522,7 +600,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.10;
+				MARKETING_VERSION = 1.0.11;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

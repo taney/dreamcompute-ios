@@ -100,10 +100,29 @@ enum NovaDecoder {
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
     }
 
+    static func serialConsoleBody() -> Data {
+        let body: [String: Any] = [
+            "remote_console": [
+                "protocol": "serial",
+                "type": "serial"
+            ]
+        ]
+        return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
+    }
+
     static func legacyVNCConsoleBody() -> Data {
         let body: [String: Any] = [
             "os-getVNCConsole": [
                 "type": "novnc"
+            ]
+        ]
+        return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
+    }
+
+    static func legacySerialConsoleBody() -> Data {
+        let body: [String: Any] = [
+            "os-getSerialConsole": [
+                "type": "serial"
             ]
         ]
         return (try? JSONSerialization.data(withJSONObject: body)) ?? Data()
