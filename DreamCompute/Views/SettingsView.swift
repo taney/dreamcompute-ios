@@ -68,7 +68,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     if model.lock.isEnabled {
-                        Picker("Lock After", selection: Binding(
+                        Picker("Require Unlock After", selection: Binding(
                             get: { model.lock.timeout },
                             set: { model.lock.timeout = $0 }
                         )) {

@@ -5,27 +5,34 @@
 <h1 align="center">DreamCompute for iOS</h1>
 
 <p align="center">
-  <img alt="Version 1.0.14 (build 15)" src="https://img.shields.io/badge/version-1.0.14%20(build%2015)-4f6df5">
+  <img alt="Version 1.0.15 (build 16)" src="https://img.shields.io/badge/version-1.0.15%20(build%2016)-4f6df5">
   <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
   <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
-  <img alt="Tests 76/76 passing" src="https://img.shields.io/badge/unit%20tests-76%2F76%20passing-14b8a6">
+  <img alt="Tests 78/78 passing" src="https://img.shields.io/badge/unit%20tests-78%2F78%20passing-14b8a6">
 </p>
 
 **DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage Ubuntu cloud instances from iPhone, open a native SSH terminal or the noVNC hypervisor console, and type clipboard text into the guest — all behind an optional Face ID / Touch ID app lock.
 
 - **Bundle ID:** `co.taney.dreamcompute`
-- **Current version:** `1.0.14` (build `15`)
+- **Current version:** `1.0.15` (build `16`)
 - **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
 ---
 
-## Latest build — v1.0.14 (build 15)
+## Latest build — v1.0.15 (build 16)
 
 | | |
 |---|---|
-| **Release** | [DreamCompute v1.0.14 (build 15)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.14-b15) |
-| **Direct download** | [DreamCompute-v1.0.14-b15-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.14-b15/DreamCompute-v1.0.14-b15-unsigned.ipa) (unsigned, 6,152,836 bytes) |
-| **Highlights** | SSH terminal, accessory bar, and header now respect safe-area insets on iPhone Duo · Settings → About shows **Version 1.0.14 (15)** |
+| **Release** | [DreamCompute v1.0.15 (build 16)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.15-b16) |
+| **Direct download** | [DreamCompute-v1.0.15-b16-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.15-b16/DreamCompute-v1.0.15-b16-unsigned.ipa) (unsigned, 6,153,877 bytes) |
+| **Highlights** | App lock no longer tears down an active SSH terminal · 5-minute unlock grace by default · Settings → About shows **Version 1.0.15 (16)** |
+
+### What's new in 1.0.15
+
+- **SSH stays on screen across app lock:** the biometric lock is an overlay on top of the current screen, including an open SSH terminal. Returning from a short app switch no longer pops back to the Instances list or drops scrollback.
+- **Unlock grace period:** DreamCompute records when the app actually enters the background and locks on return only after the selected timeout. The default is **5 minutes**. Settings → Security → **Require Unlock After** offers Immediately, 1 minute, 5 minutes, 15 minutes, and Never. Transient inactive states such as Control Center do not lock.
+- **Cancel stays quiet:** cancelling Face ID or Touch ID leaves the lock overlay and Unlock button in place, without a raw `"cancelled"` alert.
+- **Version display:** Settings → About shows **Version 1.0.15 (16)**.
 
 ### What's new in 1.0.14
 
@@ -48,7 +55,7 @@
 - **Serial console** — requests Nova `remote-consoles` (`protocol: serial`, `type: serial`) and falls back to `os-getSerialConsole`. DreamCompute documents noVNC; serial works only when the cloud enables `nova-serialproxy`.
 - **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar, Caps Lock reset from QEMU LED state, QEMU extended key events, **Copy Screen** / **Copy All** with cached OCR and Live Text selection, and a Web Fallback to Nova's raw console URL.
 - **Paste as Typed** — a formatting and review box before VNC keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
-- **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled.
+- **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled. The lock is an overlay, so an open SSH terminal stays mounted. **Require Unlock After** defaults to 5 minutes, so a short copy/paste switch does not prompt.
 - **Native iPhone Duo layout** — edge-to-edge, full-bleed layout that adapts between compact iPhone widths and the unfolded iPhone Duo display, with no letterboxing.
 - **Demo mode** — explore the UI with sanitized sample instances (`demo-web-01`, `demo-db-02`, documentation addresses such as `203.0.113.10`) without live credentials.
 
@@ -72,7 +79,7 @@ All screenshots use sanitized demo data.
   &nbsp;
   <img src="docs/images/ssh-paste-menu.png" alt="SSH Paste menu with Paste and Paste & Run" width="24%">
   &nbsp;
-  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.14 (15)" width="24%">
+  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.15 (16)" width="24%">
   &nbsp;
   <img src="docs/images/home-screen-icon.png" alt="DreamCompute app icon on the Home Screen" width="24%">
 </p>
@@ -84,7 +91,7 @@ All screenshots use sanitized demo data.
 
 The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
 
-1. Download [`DreamCompute-v1.0.14-b15-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.14-b15/DreamCompute-v1.0.14-b15-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.14-b15).
+1. Download [`DreamCompute-v1.0.15-b16-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.15-b16/DreamCompute-v1.0.15-b16-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.15-b16).
 2. Sign and install it with one of:
    - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
    - **A signing service** that provides a signing certificate.
@@ -129,11 +136,17 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ### Tests
 
-**76/76 unit tests passing** on Xcode 27.2 for v1.0.14 (build 15).
+**78/78 unit tests passing** on Xcode 27.2 for v1.0.15 (build 16).
 
 ---
 
 ## Changelog
+
+### v1.0.15 (build 16)
+- Kept the SSH terminal mounted under a non-destructive app-lock overlay so a short app switch no longer returns to the Instances list.
+- Defaulted Require Unlock After to 5 minutes and added 15 minutes and Never. Inactive peeks do not lock.
+- Cancelling biometrics no longer shows a raw cancelled alert.
+- Settings → About shows Version 1.0.15 (16).
 
 ### v1.0.14 (build 15)
 - Added horizontal safe-area insets and inner padding to the SSH terminal, accessory bar, and header so text and keys no longer clip on iPhone Duo.
