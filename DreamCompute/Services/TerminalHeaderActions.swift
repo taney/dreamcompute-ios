@@ -1,4 +1,27 @@
+import CoreGraphics
 import Foundation
+
+/// Horizontal chrome metrics for the SSH/serial terminal on compact and Duo widths.
+enum TerminalChromeLayout {
+    static let headerLeadingPadding: CGFloat = 16
+    static let headerTrailingPadding: CGFloat = 12
+    static let terminalHorizontalPadding: CGFloat = 12
+    static let accessoryHorizontalPadding: CGFloat = 12
+
+    static func contentWidth(
+        containerWidth: CGFloat,
+        safeLeading: CGFloat,
+        safeTrailing: CGFloat,
+        innerPadding: CGFloat
+    ) -> CGFloat {
+        max(0, containerWidth - safeLeading - safeTrailing - (innerPadding * 2))
+    }
+
+    static func columns(contentWidth: CGFloat, cellWidth: CGFloat) -> Int {
+        guard cellWidth > 0 else { return 80 }
+        return max(2, Int((contentWidth / cellWidth).rounded(.down)))
+    }
+}
 
 /// Top-bar Copy / Paste menus for the SSH and serial terminals.
 enum TerminalHeaderActions {

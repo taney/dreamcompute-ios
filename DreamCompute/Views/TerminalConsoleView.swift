@@ -23,9 +23,11 @@ struct TerminalConsoleView: View {
         VStack(spacing: 0) {
             topBar
             SwiftTermHost(controller: session)
+                .padding(.horizontal, TerminalChromeLayout.terminalHorizontalPadding)
                 .background(Color.black)
             accessoryBar
         }
+        .safeAreaPadding(.horizontal)
         .background(Color.black.ignoresSafeArea())
         .onAppear { start() }
         .onDisappear { session.stop() }
@@ -102,7 +104,8 @@ struct TerminalConsoleView: View {
             .buttonStyle(.borderedProminent)
             .accessibilityLabel(TerminalHeaderActions.pasteButtonTitle)
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, TerminalChromeLayout.headerLeadingPadding)
+        .padding(.trailing, TerminalChromeLayout.headerTrailingPadding)
         .padding(.vertical, 6)
         .background(.black.opacity(0.72))
     }
@@ -125,8 +128,8 @@ struct TerminalConsoleView: View {
                 key("←") { session.sendBytes([0x1B, 0x5B, 0x44]) }
                 key("Paste") { pasteFromClipboard(pressEnter: false) }
             }
-            .padding(.horizontal, 8)
         }
+        .contentMargins(.horizontal, TerminalChromeLayout.accessoryHorizontalPadding, for: .scrollContent)
         .frame(height: 44)
         .background(.black.opacity(0.86))
     }
@@ -211,6 +214,8 @@ final class TerminalSessionController: ObservableObject {
         view.nativeBackgroundColor = .black
         view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
         view.inputAccessoryView = nil
+        view.contentInsetAdjustmentBehavior = .never
+        view.contentInset = .zero
         if !pendingOutput.isEmpty {
             let buffered = pendingOutput
             pendingOutput.removeAll()
@@ -461,6 +466,8 @@ private struct SwiftTermHost: UIViewRepresentable {
         let view = TerminalView(frame: .zero, font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
         view.terminalDelegate = context.coordinator
         view.inputAccessoryView = nil
+        view.contentInsetAdjustmentBehavior = .never
+        view.contentInset = .zero
         controller.attach(view)
         DispatchQueue.main.async {
             _ = view.becomeFirstResponder()

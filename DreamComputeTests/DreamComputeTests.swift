@@ -1277,6 +1277,27 @@ final class ConsoleScrollbackTests: XCTestCase {
 }
 
 final class TerminalHeaderActionsTests: XCTestCase {
+    func testTerminalChromeInsetsKeepTextAndKeysOffTheBezel() {
+        XCTAssertEqual(TerminalChromeLayout.headerLeadingPadding, 16)
+        XCTAssertEqual(TerminalChromeLayout.headerTrailingPadding, 12)
+        XCTAssertEqual(TerminalChromeLayout.terminalHorizontalPadding, 12)
+        XCTAssertEqual(TerminalChromeLayout.accessoryHorizontalPadding, 12)
+
+        let duoPortraitWidth: CGFloat = 430
+        let content = TerminalChromeLayout.contentWidth(
+            containerWidth: duoPortraitWidth,
+            safeLeading: 0,
+            safeTrailing: 0,
+            innerPadding: TerminalChromeLayout.terminalHorizontalPadding
+        )
+        XCTAssertEqual(content, 406)
+        XCTAssertEqual(TerminalChromeLayout.columns(contentWidth: content, cellWidth: 7.8), 52)
+        XCTAssertLessThan(
+            TerminalChromeLayout.columns(contentWidth: content, cellWidth: 7.8),
+            TerminalChromeLayout.columns(contentWidth: duoPortraitWidth, cellWidth: 7.8)
+        )
+    }
+
     func testHeaderMenusExposeCopyAndPasteActions() {
         XCTAssertEqual(TerminalHeaderActions.copyButtonTitle, "Copy")
         XCTAssertEqual(TerminalHeaderActions.pasteButtonTitle, "Paste")

@@ -5,27 +5,32 @@
 <h1 align="center">DreamCompute for iOS</h1>
 
 <p align="center">
-  <img alt="Version 1.0.13 (build 14)" src="https://img.shields.io/badge/version-1.0.13%20(build%2014)-4f6df5">
+  <img alt="Version 1.0.14 (build 15)" src="https://img.shields.io/badge/version-1.0.14%20(build%2015)-4f6df5">
   <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
   <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
-  <img alt="Tests 75/75 passing" src="https://img.shields.io/badge/unit%20tests-75%2F75%20passing-14b8a6">
+  <img alt="Tests 76/76 passing" src="https://img.shields.io/badge/unit%20tests-76%2F76%20passing-14b8a6">
 </p>
 
 **DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage Ubuntu cloud instances from iPhone, open a native SSH terminal or the noVNC hypervisor console, and type clipboard text into the guest — all behind an optional Face ID / Touch ID app lock.
 
 - **Bundle ID:** `co.taney.dreamcompute`
-- **Current version:** `1.0.13` (build `14`)
+- **Current version:** `1.0.14` (build `15`)
 - **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
 ---
 
-## Latest build — v1.0.13 (build 14)
+## Latest build — v1.0.14 (build 15)
 
 | | |
 |---|---|
-| **Release** | [DreamCompute v1.0.13 (build 14)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.13-b14) |
-| **Direct download** | [DreamCompute-v1.0.13-b14-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.13-b14/DreamCompute-v1.0.13-b14-unsigned.ipa) (unsigned, 6,151,314 bytes) |
-| **Highlights** | Top-bar **Copy** / **Paste** menus · SSH background keep-alive and auto-reconnect · Settings → About shows **Version 1.0.13 (14)** |
+| **Release** | [DreamCompute v1.0.14 (build 15)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.14-b15) |
+| **Direct download** | [DreamCompute-v1.0.14-b15-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.14-b15/DreamCompute-v1.0.14-b15-unsigned.ipa) (unsigned, 6,152,836 bytes) |
+| **Highlights** | SSH terminal, accessory bar, and header now respect safe-area insets on iPhone Duo · Settings → About shows **Version 1.0.14 (15)** |
+
+### What's new in 1.0.14
+
+- **SSH edge insets:** terminal text, the Esc accessory key, and the back chevron no longer sit flush against the curved left edge. The terminal, header, and accessory bar use horizontal safe-area padding plus 12–16 pt inner padding, and the PTY column count is recalculated from the inset width so lines wrap inside the visible area.
+- **Version display:** Settings → About shows **Version 1.0.14 (15)**.
 
 ### What's new in 1.0.13
 
@@ -67,7 +72,7 @@ All screenshots use sanitized demo data.
   &nbsp;
   <img src="docs/images/ssh-paste-menu.png" alt="SSH Paste menu with Paste and Paste & Run" width="24%">
   &nbsp;
-  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.13 (14)" width="24%">
+  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.14 (15)" width="24%">
   &nbsp;
   <img src="docs/images/home-screen-icon.png" alt="DreamCompute app icon on the Home Screen" width="24%">
 </p>
@@ -79,7 +84,7 @@ All screenshots use sanitized demo data.
 
 The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
 
-1. Download [`DreamCompute-v1.0.13-b14-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.13-b14/DreamCompute-v1.0.13-b14-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.13-b14).
+1. Download [`DreamCompute-v1.0.14-b15-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.14-b15/DreamCompute-v1.0.14-b15-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.14-b15).
 2. Sign and install it with one of:
    - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
    - **A signing service** that provides a signing certificate.
@@ -124,11 +129,16 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ### Tests
 
-**75/75 unit tests passing** on Xcode 27.2 for v1.0.13 (build 14).
+**76/76 unit tests passing** on Xcode 27.2 for v1.0.14 (build 15).
 
 ---
 
 ## Changelog
+
+### v1.0.14 (build 15)
+- Added horizontal safe-area insets and inner padding to the SSH terminal, accessory bar, and header so text and keys no longer clip on iPhone Duo.
+- Recalculated PTY columns from the inset terminal width.
+- Settings → About shows Version 1.0.14 (15).
 
 ### v1.0.13 (build 14)
 - Replaced the SSH top-bar Copy Screen / Copy All / Copy Error pills with **Copy** and **Paste** menus, including Paste & Run.
