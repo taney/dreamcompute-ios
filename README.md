@@ -5,27 +5,34 @@
 <h1 align="center">DreamCompute for iOS</h1>
 
 <p align="center">
-  <img alt="Version 1.0.11 (build 12)" src="https://img.shields.io/badge/version-1.0.11%20(build%2012)-4f6df5">
+  <img alt="Version 1.0.12 (build 13)" src="https://img.shields.io/badge/version-1.0.12%20(build%2013)-4f6df5">
   <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
   <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
-  <img alt="Tests 61/61 passing" src="https://img.shields.io/badge/unit%20tests-61%2F61%20passing-14b8a6">
+  <img alt="Tests 65/65 passing" src="https://img.shields.io/badge/unit%20tests-65%2F65%20passing-14b8a6">
 </p>
 
 **DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage your Ubuntu cloud instances from iPhone, open an interactive noVNC hypervisor console, connect over SSH or the Nova serial console, and type clipboard text into the guest with the **Paste as Typed** review box — all behind an optional Face ID / Touch ID app lock.
 
 - **Bundle ID:** `co.taney.dreamcompute`
-- **Current version:** `1.0.11` (build `12`)
+- **Current version:** `1.0.12` (build `13`)
 - **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
 ---
 
-## ⬇️ Latest build — v1.0.11 (build 12)
+## ⬇️ Latest build — v1.0.12 (build 13)
 
 | | |
 |---|---|
-| **Release** | [DreamCompute v1.0.11 (build 12)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.11-b12) |
-| **Direct download** | [DreamCompute-v1.0.11-b12-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.11-b12/DreamCompute-v1.0.11-b12-unsigned.ipa) (unsigned, 6,086,797 bytes) |
-| **Highlights** | WebSSH-style **SSH & serial terminals** with full scrollback and direct selection · **Copy Screen / Copy All** · improved English-only VNC OCR · Settings → About shows **Version 1.0.11 (12)** |
+| **Release** | DreamCompute v1.0.12 (build 13) |
+| **Direct download** | `DreamCompute-v1.0.12-b13-unsigned.ipa` (unsigned) |
+| **Highlights** | SSH now prefers the public IPv4, supports RSA SHA-2 / keyboard-interactive / PEM keys, prints full terminal diagnostics, and uses one keyboard accessory bar · Settings → About shows **Version 1.0.12 (13)** |
+
+### What's new in 1.0.12
+
+- **SSH connection fixes:** default to the reachable public IPv4 when an instance also has private or IPv6 addresses; retry the other addresses if the first TCP connect fails; authenticate with password and keyboard-interactive/PAM; accept OpenSSH and PEM Ed25519/RSA/ECDSA keys; sign RSA with `rsa-sha2-256` so Ubuntu 22.04/24.04 OpenSSH accepts the key.
+- **Readable SSH errors:** connection progress and the complete error type, message, and hint are printed in the terminal. The header status wraps instead of clipping, and **Copy Error** copies the full diagnostic.
+- **One terminal accessory bar:** SwiftTerm's built-in gray accessory is disabled. The remaining bar has Esc, Tab, Ctrl, Ctrl-C, Ctrl-D, `~`, `|`, `/`, `-`, arrows, and Paste. **Copy Screen** and **Copy All** stay in the top bar.
+- **Version display:** Settings → About shows **Version 1.0.12 (13)**.
 
 ### What's new in 1.0.11
 
@@ -74,7 +81,7 @@ All screenshots use sanitized demo data.
 
 The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
 
-1. Download [`DreamCompute-v1.0.11-b12-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.11-b12/DreamCompute-v1.0.11-b12-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.11-b12).
+1. Download `DreamCompute-v1.0.12-b13-unsigned.ipa` from the latest release.
 2. Sign and install it with one of:
    - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
    - **A signing service** that provides a signing certificate.
@@ -119,11 +126,16 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ### ✅ Tests
 
-**61/61 unit tests passing** on Xcode 27.2 for v1.0.11 (build 12).
+**65/65 unit tests passing** on Xcode 27.2 for v1.0.12 (build 13).
 
 ---
 
 ## 📝 Changelog
+
+### v1.0.12 (build 13)
+- Fixed SSH against Ubuntu 22.04/24.04: public IPv4 selection, keyboard-interactive/PAM, RSA SHA-2, PEM/ECDSA keys, and address fallback.
+- SSH failures now print the full error in the terminal instead of a truncated generic status.
+- Removed the duplicate SwiftTerm keyboard accessory bar.
 
 ### v1.0.11 (build 12)
 - Added SSH and serial terminals with scrollback, direct selection, Copy Screen, and Copy All.

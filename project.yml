@@ -11,8 +11,8 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.0.11"
-    CURRENT_PROJECT_VERSION: "12"
+    MARKETING_VERSION: "1.0.12"
+    CURRENT_PROJECT_VERSION: "13"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   DreamCompute:
@@ -43,8 +43,8 @@ targets:
       properties:
         CFBundleDisplayName: DreamCompute
         CFBundleName: DreamCompute
-        CFBundleShortVersionString: "1.0.11"
-        CFBundleVersion: "12"
+        CFBundleShortVersionString: "1.0.12"
+        CFBundleVersion: "13"
         NSFaceIDUsageDescription: "Unlock DreamCompute to access your saved OpenStack credentials and cloud instances."
         NSLocalNetworkUsageDescription: "DreamCompute uses the network to reach instance SSH, serial, and VNC consoles."
         UILaunchScreen: {}
@@ -93,8 +93,7 @@ packages:
     url: https://github.com/migueldeicaza/SwiftTerm
     exactVersion: 1.18.0
   Citadel:
-    url: https://github.com/orlandos-nl/Citadel
-    exactVersion: 0.12.0
+    path: Vendor/Citadel
 schemes:
   DreamCompute:
     build:

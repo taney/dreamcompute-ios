@@ -141,7 +141,8 @@ struct CloudServer: Identifiable, Equatable, Hashable {
     }
 
     var primaryAddress: String? {
-        publicIPs.first ?? privateIPs.first
+        let preferred = SSHHostSelection.preferredHost(for: self)
+        return preferred.isEmpty ? nil : preferred
     }
 
     var statusKind: ServerStatusKind {

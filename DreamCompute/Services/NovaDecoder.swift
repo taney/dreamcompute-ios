@@ -163,8 +163,10 @@ enum NovaDecoder {
                 let type = (item["OS-EXT-IPS:type"] as? String)?.lowercased()
                 let kind: NovaAddress.Kind
                 switch type {
-                case "floating": kind = .floating
-                case "fixed": kind = .fixed
+                case "floating":
+                    kind = .floating
+                case "fixed":
+                    kind = isLikelyPublic(addr) ? .floating : .fixed
                 default:
                     kind = isLikelyPublic(addr) ? .floating : .fixed
                 }
@@ -218,13 +220,6 @@ enum NovaDecoder {
     }
 
     private static func isLikelyPublic(_ addr: String) -> Bool {
-        if addr.contains(":") { return false }
-        let parts = addr.split(separator: ".").compactMap { Int($0) }
-        guard parts.count == 4 else { return false }
-        if parts[0] == 10 { return false }
-        if parts[0] == 192 && parts[1] == 168 { return false }
-        if parts[0] == 172 && (16...31).contains(parts[1]) { return false }
-        if parts[0] == 127 { return false }
-        return true
+        SSHHostSelection.isPublic(addr)
     }
 }

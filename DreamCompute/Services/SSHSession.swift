@@ -22,6 +22,7 @@ enum SSHSessionError: LocalizedError {
 final class SSHSession {
     var onOutput: ((Data) -> Void)?
     var onStatus: ((String) -> Void)?
+    var onDiagnostic: ((String) -> Void)?
     var onClose: ((String) -> Void)?
 
     private var client: SSHClient?
@@ -68,20 +69,53 @@ final class SSHSession {
 
     private func run(login: SSHLogin) async {
         do {
-            let host = login.host.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !host.isEmpty else { throw SSHSessionError.missingHost }
-            onStatus?("Connecting SSH \(login.username)@\(host)…")
-            let auth = try authentication(for: login)
-            var settings = SSHClientSettings(
-                host: host,
-                port: login.port,
-                authenticationMethod: { auth },
-                hostKeyValidator: .acceptAnything()
-            )
-            settings.algorithms = .all
-            let client = try await SSHClient.connect(to: settings)
+            let username = login.username.trimmingCharacters(in: .whitespacesAndNewlines)
+            let hosts = candidateHosts(for: login)
+            guard let first = hosts.first, !first.isEmpty else { throw SSHSessionError.missingHost }
+            emit(SSHDiagnostics.connectingLine(login: login.withHost(first)))
+            onStatus?("Connecting \(username)@\(first):\(login.port)…")
+
+            let authFactory = try authenticationFactory(for: login)
+            var lastError: Error?
+            var connected: SSHClient?
+            var usedHost = first
+
+            for host in hosts {
+                if Task.isCancelled { throw CancellationError() }
+                if host != first {
+                    emit("Retrying \(username)@\(host):\(login.port)...")
+                    onStatus?("Trying \(host)…")
+                }
+                do {
+                    var settings = SSHClientSettings(
+                        host: host,
+                        port: login.port,
+                        authenticationMethod: authFactory,
+                        hostKeyValidator: .acceptAnything()
+                    )
+                    settings.algorithms = .all
+                    settings.connectTimeout = .seconds(12)
+                    connected = try await SSHClient.connect(to: settings)
+                    usedHost = host
+                    break
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    lastError = error
+                    emit("Failed \(host): \(SSHDiagnostics.detailedMessage(error))")
+                    if !isRetryableNetworkError(error) {
+                        throw error
+                    }
+                }
+            }
+
+            guard let client = connected else {
+                throw lastError ?? SSHSessionError.missingHost
+            }
             self.client = client
+            emit("Authenticated to \(username)@\(usedHost):\(login.port)")
             onStatus?("SSH connected")
+            emit("Opening PTY xterm-256color \(cols)x\(rows)...")
             let request = SSHChannelRequestEvent.PseudoTerminalRequest(
                 wantReply: true,
                 term: "xterm-256color",
@@ -108,40 +142,71 @@ final class SSHSession {
         } catch is CancellationError {
             onClose?("SSH closed")
         } catch {
-            onClose?(error.localizedDescription)
+            let report = SSHDiagnostics.format(error, login: login)
+            emit(report)
+            onStatus?(SSHDiagnostics.headerStatus(for: error))
+            onClose?(SSHDiagnostics.headerStatus(for: error))
         }
     }
 
-    private func authentication(for login: SSHLogin) throws -> SSHAuthenticationMethod {
+    private func candidateHosts(for login: SSHLogin) -> [String] {
+        let primary = login.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        var hosts: [String] = []
+        if !primary.isEmpty { hosts.append(primary) }
+        for host in login.fallbackHosts {
+            let trimmed = host.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !trimmed.isEmpty && !hosts.contains(trimmed) {
+                hosts.append(trimmed)
+            }
+        }
+        return hosts
+    }
+
+    private func authenticationFactory(for login: SSHLogin) throws -> @Sendable () -> SSHAuthenticationMethod {
         let username = login.username.trimmingCharacters(in: .whitespacesAndNewlines)
         let key = SSHKeyImport.normalized(login.privateKey)
         if !key.isEmpty {
-            if key.contains("BEGIN RSA PRIVATE KEY") || key.contains("BEGIN PRIVATE KEY") {
-                throw SSHSessionError.key(SSHKeyImport.ImportError.pemNeedsConversion.localizedDescription)
+            _ = try SSHKeyLoader.authentication(username: username, keyText: key, passphrase: login.passphrase)
+            let passphrase = login.passphrase
+            return {
+                // Citadel authentication methods are single-use, so mint a fresh one per connect.
+                (try? SSHKeyLoader.authentication(username: username, keyText: key, passphrase: passphrase))
+                    ?? .passwordBased(username: username, password: "")
             }
-            let passphrase = login.passphrase.data(using: .utf8)
-            let decryption = (passphrase?.isEmpty == false) ? passphrase : nil
-            if let type = try? SSHKeyDetection.detectPrivateKeyType(from: key) {
-                switch type {
-                case .ed25519:
-                    let privateKey = try Curve25519.Signing.PrivateKey(sshEd25519: key, decryptionKey: decryption)
-                    return .ed25519(username: username, privateKey: privateKey)
-                case .rsa:
-                    let privateKey = try Insecure.RSA.PrivateKey(sshRsa: key, decryptionKey: decryption)
-                    return .rsa(username: username, privateKey: privateKey)
-                default:
-                    throw SSHSessionError.key(SSHKeyImport.ImportError.unsupported.localizedDescription)
-                }
-            }
-            if let ed = try? Curve25519.Signing.PrivateKey(sshEd25519: key, decryptionKey: decryption) {
-                return .ed25519(username: username, privateKey: ed)
-            }
-            if let rsa = try? Insecure.RSA.PrivateKey(sshRsa: key, decryptionKey: decryption) {
-                return .rsa(username: username, privateKey: rsa)
-            }
-            throw SSHSessionError.key(SSHKeyImport.ImportError.unsupported.localizedDescription)
         }
         guard !login.password.isEmpty else { throw SSHSessionError.missingCredentials }
-        return .passwordBased(username: username, password: login.password)
+        let password = login.password
+        return {
+            SSHAuthenticationMethod.custom(SSHPasswordAuthDelegate(username: username, password: password))
+        }
+    }
+
+    private func emit(_ text: String) {
+        let line = text.hasSuffix("\n") ? text : text + "\r\n"
+        onDiagnostic?(line)
+        onOutput?(Data(line.utf8))
+    }
+
+    private func isRetryableNetworkError(_ error: Error) -> Bool {
+        if error is SSHSessionError { return false }
+        if error is SSHClientError { return false }
+        if error is AuthenticationFailed { return false }
+        if error is NIOSSHError { return false }
+        let text = (String(describing: error) + " " + error.localizedDescription).lowercased()
+        return text.contains("timed out")
+            || text.contains("timeout")
+            || text.contains("unreachable")
+            || text.contains("refused")
+            || text.contains("no route")
+            || text.contains("connection reset")
+            || text.contains("network")
+    }
+}
+
+private extension SSHLogin {
+    func withHost(_ host: String) -> SSHLogin {
+        var copy = self
+        copy.host = host
+        return copy
     }
 }
