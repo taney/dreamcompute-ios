@@ -19,13 +19,13 @@
 
 ---
 
-## ⬇️ Latest build — v1.0.10 (build 11)
+## ⬇️ Latest build — v1.0.11 (build 12)
 
 | | |
 |---|---|
-| **Release** | [DreamCompute v1.0.10 (build 11)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.10-b11) |
-| **Direct download** | [DreamCompute-v1.0.10-b11-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.10-b11/DreamCompute-v1.0.10-b11-unsigned.ipa) (unsigned, 1,184,615 bytes) |
-| **Highlights** | New cupped DreamHost crescent app icon · **Paste as Typed** review sheet · Settings → About shows **Version 1.0.10 (11)** |
+| **Release** | [DreamCompute v1.0.11 (build 12)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.11-b12) |
+| **Direct download** | [DreamCompute-v1.0.11-b12-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.11-b12/DreamCompute-v1.0.11-b12-unsigned.ipa) (unsigned, 6,086,797 bytes) |
+| **Highlights** | WebSSH-style **SSH & serial terminals** with full scrollback and direct selection · **Copy Screen / Copy All** · improved English-only VNC OCR · Settings → About shows **Version 1.0.11 (12)** |
 
 ### What's new in 1.0.11
 
@@ -74,7 +74,7 @@ All screenshots use sanitized demo data.
 
 The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
 
-1. Download [`DreamCompute-v1.0.10-b11-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.10-b11/DreamCompute-v1.0.10-b11-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.10-b11).
+1. Download [`DreamCompute-v1.0.11-b12-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.11-b12/DreamCompute-v1.0.11-b12-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.11-b12).
 2. Sign and install it with one of:
    - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
    - **A signing service** that provides a signing certificate.
