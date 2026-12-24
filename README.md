@@ -1,107 +1,105 @@
 <p align="center">
-  <img src="docs/images/hero.png" alt="DreamCompute for iOS — OpenStack management, VNC console, and Paste as Typed" width="100%">
+  <img src="docs/images/hero.png" alt="DreamCompute for iOS — OpenStack instances, native SSH terminal, and VNC console" width="100%">
 </p>
 
 <h1 align="center">DreamCompute for iOS</h1>
 
 <p align="center">
-  <img alt="Version 1.0.12 (build 13)" src="https://img.shields.io/badge/version-1.0.12%20(build%2013)-4f6df5">
+  <img alt="Version 1.0.13 (build 14)" src="https://img.shields.io/badge/version-1.0.13%20(build%2014)-4f6df5">
   <img alt="Platform iOS 17+" src="https://img.shields.io/badge/platform-iOS%2017%2B-1f2a5a">
   <img alt="iPhone Duo optimized" src="https://img.shields.io/badge/iPhone%20Duo-native%20full--bleed-7c3aed">
-  <img alt="Tests 65/65 passing" src="https://img.shields.io/badge/unit%20tests-65%2F65%20passing-14b8a6">
+  <img alt="Tests 75/75 passing" src="https://img.shields.io/badge/unit%20tests-75%2F75%20passing-14b8a6">
 </p>
 
-**DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage your Ubuntu cloud instances from iPhone, open an interactive noVNC hypervisor console, connect over SSH or the Nova serial console, and type clipboard text into the guest with the **Paste as Typed** review box — all behind an optional Face ID / Touch ID app lock.
+**DreamCompute** is a native SwiftUI client for [DreamHost DreamCompute](https://www.dreamhost.com/cloud/computing/) (OpenStack). Manage Ubuntu cloud instances from iPhone, open a native SSH terminal or the noVNC hypervisor console, and type clipboard text into the guest — all behind an optional Face ID / Touch ID app lock.
 
 - **Bundle ID:** `co.taney.dreamcompute`
-- **Current version:** `1.0.12` (build `13`)
+- **Current version:** `1.0.13` (build `14`)
 - **Default Keystone endpoint:** `https://iad2.dreamcompute.com:5000/v3`
 
 ---
 
-## ⬇️ Latest build — v1.0.12 (build 13)
+## Latest build — v1.0.13 (build 14)
 
 | | |
 |---|---|
-| **Release** | [DreamCompute v1.0.12 (build 13)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.12-b13) |
-| **Direct download** | [DreamCompute-v1.0.12-b13-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.12-b13/DreamCompute-v1.0.12-b13-unsigned.ipa) (unsigned, 5,889,229 bytes) |
-| **Highlights** | SSH now prefers the public IPv4, supports RSA SHA-2 / keyboard-interactive / PEM keys, prints full terminal diagnostics, and uses one keyboard accessory bar · Settings → About shows **Version 1.0.12 (13)** |
+| **Release** | [DreamCompute v1.0.13 (build 14)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.13-b14) |
+| **Direct download** | [DreamCompute-v1.0.13-b14-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.13-b14/DreamCompute-v1.0.13-b14-unsigned.ipa) (unsigned, 6,151,314 bytes) |
+| **Highlights** | Top-bar **Copy** / **Paste** menus · SSH background keep-alive and auto-reconnect · Settings → About shows **Version 1.0.13 (14)** |
 
-### What's new in 1.0.12
+### What's new in 1.0.13
 
-- **SSH connection fixes:** default to the reachable public IPv4 when an instance also has private or IPv6 addresses; retry the other addresses if the first TCP connect fails; authenticate with password and keyboard-interactive/PAM; accept OpenSSH and PEM Ed25519/RSA/ECDSA keys; sign RSA with `rsa-sha2-256` so Ubuntu 22.04/24.04 OpenSSH accepts the key.
-- **Readable SSH errors:** connection progress and the complete error type, message, and hint are printed in the terminal. The header status wraps instead of clipping, and **Copy Error** copies the full diagnostic.
-- **One terminal accessory bar:** SwiftTerm's built-in gray accessory is disabled. The remaining bar has Esc, Tab, Ctrl, Ctrl-C, Ctrl-D, `~`, `|`, `/`, `-`, arrows, and Paste. **Copy Screen** and **Copy All** stay in the top bar.
-- **Version display:** Settings → About shows **Version 1.0.12 (13)**.
-
-### What's new in 1.0.11
-
-- **SSH terminal:** connect to the instance public IP with a password or OpenSSH private key. SwiftTerm keeps a full scrollback buffer, supports selecting text directly on the terminal, and offers **Copy Screen** and **Copy All** with exact characters.
-- **Serial console:** requests Nova `remote-consoles` (`protocol: serial`, `type: serial`) and falls back to `os-getSerialConsole`. DreamCompute documents noVNC; serial works only when the cloud enables `nova-serialproxy`.
-- **VNC copy:** **Copy Screen** and **Copy All**, a scrollback cache of OCR snapshots while you page the guest console, English-only Vision recognition, and cleanup of Cyrillic/accented monospace mistakes. VNC remains a framebuffer, so it cannot recover characters that were never captured.
-- **Version display:** Settings → About shows **Version 1.0.11 (12)**.
-
-### What's new in 1.0.10
-
-- **New app icon:** the cupped DreamHost crescent artwork (1024×1024).
-- **Paste as Typed review box:** open it from the console **More (•••)** menu, the clipboard panel, or the keyboard bar. It pre-loads your clipboard and lets you review and format the text — **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, a live character/line count, and a **Press Enter at end** toggle (off by default) — before you tap **Type into Console**. Nothing is typed into the guest until you confirm.
-- **Version display:** Settings → About shows **Version 1.0.10 (11)**.
+- **Copy and Paste menus:** the SSH/serial top bar now has two buttons. **Copy** opens Copy Screen, Copy All, and Copy Error. **Paste** opens Paste (clipboard text, no Enter) and Paste & Run (clipboard text plus Enter). Empty clipboard and disconnected sessions show a short toast.
+- **SSH keep-alive:** while an SSH session is connected, DreamCompute sends OpenSSH keepalives every 15 seconds. Switching away from the app starts a background grace window so a quick copy-paste trip does not drop the socket.
+- **Auto-reconnect:** if iOS still closes the socket, returning to the app reconnects with the same host, credentials, and key. Scrollback stays in place, with `[Reconnecting...]` and `[Reconnected]` status lines. Settings → Console → **Reconnect SSH on Return** is on by default.
+- **Version display:** Settings → About shows **Version 1.0.13 (14)**.
 
 ---
 
-## ✨ Features
+## Features
 
-- **OpenStack / DreamCompute instance management** — Keystone v3 username/password sign-in, project discovery, openrc.sh import, and a Nova instances dashboard with status, flavor, image, and IP details, power actions (start, stop, soft/hard reboot), and the console log.
-- **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar (Esc, Tab, Ctrl, Alt, Scroll, Shift+PgUp/PgDn), Caps Lock reset from QEMU LED state, QEMU extended key events, **Copy Screen** / **Copy All** with cached OCR and Live Text selection, and a Web Fallback to Nova's raw console URL.
-- **SSH and serial terminals** — WebSSH-style sessions with scrollback, direct text selection, **Copy Screen**, and **Copy All**. SSH picks the instance's public IPv4 by default (then public IPv6, then private addresses), lets you edit the host and port or tap an address chip, and falls back to the other addresses if a connection fails. It signs in with a password (including keyboard-interactive/PAM servers) or an OpenSSH Ed25519/ECDSA or Horizon PEM key, and signs RSA keys with `rsa-sha2-256` so Ubuntu 22.04/24.04 accepts them. Connection progress and full, untruncated errors are printed in the terminal with a **Copy Error** button, and the terminal has a single keyboard accessory bar (Esc, Tab, Ctrl, Ctrl-C, Ctrl-D, `~`, `|`, `/`, `-`, arrows, Paste). Serial uses Nova's websocket proxy when the deployment exposes it.
-- **Paste as Typed** — a formatting and review box before any keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
+- **OpenStack / DreamCompute instance management** — Keystone v3 username/password sign-in, project discovery, openrc.sh import, and a Nova instances dashboard with status, flavor, image, public/floating IPs, private IPs, power actions (start, stop, soft/hard reboot), and the console log. Horizon remains one tap away for volumes, networks, and snapshots.
+- **Native SSH terminal** — connect with a password (including keyboard-interactive/PAM) or an OpenSSH Ed25519/ECDSA or Horizon PEM key. SSH prefers the instance public IPv4, then public IPv6, then private addresses, and retries the other addresses if the first connect fails. RSA keys are signed with `rsa-sha2-256` so Ubuntu 22.04/24.04 OpenSSH accepts them. The terminal keeps full scrollback, supports direct text selection, and uses a single keyboard accessory bar (Esc, Tab, Ctrl, Ctrl-C, Ctrl-D, `~`, `|`, `/`, `-`, arrows, Paste). Top-bar **Copy** and **Paste** menus cover Copy Screen, Copy All, Copy Error, Paste, and Paste & Run. Background keepalives and auto-reconnect keep a session usable across short app switches.
+- **Serial console** — requests Nova `remote-consoles` (`protocol: serial`, `type: serial`) and falls back to `os-getSerialConsole`. DreamCompute documents noVNC; serial works only when the cloud enables `nova-serialproxy`.
+- **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar, Caps Lock reset from QEMU LED state, QEMU extended key events, **Copy Screen** / **Copy All** with cached OCR and Live Text selection, and a Web Fallback to Nova's raw console URL.
+- **Paste as Typed** — a formatting and review box before VNC keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
 - **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled.
 - **Native iPhone Duo layout** — edge-to-edge, full-bleed layout that adapts between compact iPhone widths and the unfolded iPhone Duo display, with no letterboxing.
-- **New DreamHost crescent app icon.**
-- **Demo mode** — explore the UI with built-in sample instances (`ubuntu-web-01`, Ubuntu 24.04) without live credentials.
+- **Demo mode** — explore the UI with sanitized sample instances (`demo-web-01`, `demo-db-02`, documentation addresses such as `203.0.113.10`) without live credentials.
 
-## 📸 Screenshots
+## Screenshots
 
 All screenshots use sanitized demo data.
 
 <p align="center">
+  <img src="docs/images/dashboard.png" alt="Demo instances dashboard with demo-web-01" width="24%">
+  &nbsp;
+  <img src="docs/images/ssh-terminal.png" alt="SSH terminal for demo-web-01 with Copy and Paste menus" width="24%">
+  &nbsp;
+  <img src="docs/images/vnc-console.png" alt="VNC console for demo-web-01" width="24%">
+  &nbsp;
   <img src="docs/images/paste-as-typed.png" alt="Paste as Typed review sheet" width="24%">
+</p>
+<p align="center"><sub>Instances · SSH Copy / Paste · VNC console · Paste as Typed</sub></p>
+
+<p align="center">
+  <img src="docs/images/ssh-copy-menu.png" alt="SSH Copy menu with Copy Screen, Copy All, and Copy Error" width="24%">
   &nbsp;
-  <img src="docs/images/vnc-console.png" alt="VNC console for ubuntu-web-01" width="24%">
+  <img src="docs/images/ssh-paste-menu.png" alt="SSH Paste menu with Paste and Paste & Run" width="24%">
   &nbsp;
-  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.10 (11)" width="24%">
+  <img src="docs/images/settings-about.png" alt="Settings About showing Version 1.0.13 (14)" width="24%">
   &nbsp;
   <img src="docs/images/home-screen-icon.png" alt="DreamCompute app icon on the Home Screen" width="24%">
 </p>
-<p align="center"><sub>Paste as Typed review · VNC console · Settings → About · Home Screen icon</sub></p>
+<p align="center"><sub>Copy menu · Paste menu · Settings → About · Home Screen icon</sub></p>
 
 ---
 
-## 📲 Install (sideloading the unsigned IPA)
+## Install (sideloading the unsigned IPA)
 
 The release IPA is **unsigned**, so it must be signed with your own Apple ID or a signing service before it will install on a device.
 
-1. Download `DreamCompute-v1.0.12-b13-unsigned.ipa` from the latest release.
+1. Download [`DreamCompute-v1.0.13-b14-unsigned.ipa`](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.13-b14/DreamCompute-v1.0.13-b14-unsigned.ipa) from the [latest release](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.13-b14).
 2. Sign and install it with one of:
    - **A sideloading tool** such as SideStore, AltStore, or Sideloadly, which re-signs the IPA with your Apple ID.
    - **A signing service** that provides a signing certificate.
-   - **Xcode:** install to a connected device from a locally built, signed copy (see [Build from source](#-build-from-source)).
+   - **Xcode:** install to a connected device from a locally built, signed copy (see [Build from source](#build-from-source)).
 3. On the device, trust the developer profile if prompted (**Settings → General → VPN & Device Management**), then open DreamCompute.
 4. Sign in with your DreamCompute Keystone credentials, or choose **Demo** mode to explore without an account.
 
 > Free Apple ID signatures expire after 7 days; refresh the app with your sideloading tool before then.
 
-## 🔐 Getting started
+## Getting started
 
 1. Open **Settings** and confirm the **Region** (default `iad2`) and **Keystone** URL, or import an OpenStack `openrc.sh` file.
 2. Sign in with your DreamCompute username and password. Credentials are stored in the iOS Keychain.
 3. Optionally enable the **Face ID / Touch ID lock** in Settings.
-4. Tap an instance → **Open Console** to launch the VNC console.
-5. To paste text as keystrokes, open **Paste as Typed**, review or format the text, then tap **Type into Console**.
+4. Tap an instance → **Open SSH** for the native terminal, or **Open Console** for VNC.
+5. In SSH, use the top-bar **Copy** and **Paste** menus. In VNC, open **Paste as Typed**, review the text, then tap **Type into Console**.
 
 ---
 
-## 🛠 Build from source
+## Build from source
 
 Requirements: macOS with Xcode 27+, [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
@@ -113,7 +111,7 @@ open DreamCompute.xcodeproj
 Run the unit tests:
 
 ```bash
-xcodebuild -scheme DreamCompute -destination 'platform=iOS Simulator,name=iPhone 18 Pro' test
+xcodebuild -scheme DreamCompute -destination 'platform=iOS Simulator,name=iPhone 27.2' test
 ```
 
 Build an unsigned device archive:
@@ -124,13 +122,18 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
   CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
 ```
 
-### ✅ Tests
+### Tests
 
-**65/65 unit tests passing** on Xcode 27.2 for v1.0.12 (build 13).
+**75/75 unit tests passing** on Xcode 27.2 for v1.0.13 (build 14).
 
 ---
 
-## 📝 Changelog
+## Changelog
+
+### v1.0.13 (build 14)
+- Replaced the SSH top-bar Copy Screen / Copy All / Copy Error pills with **Copy** and **Paste** menus, including Paste & Run.
+- Added SSH keepalives, a background grace window, and auto-reconnect that preserves terminal scrollback.
+- Settings → About shows Version 1.0.13 (14).
 
 ### v1.0.12 (build 13)
 - Fixed SSH against Ubuntu 22.04/24.04: public IPv4 selection, keyboard-interactive/PAM, RSA SHA-2, PEM/ECDSA keys, and address fallback.
@@ -178,7 +181,7 @@ xcodebuild -scheme DreamCompute -configuration Release -sdk iphoneos \
 
 ---
 
-## 📄 License & third-party
+## License & third-party
 
 The bundled [noVNC](https://github.com/novnc/noVNC) client is licensed under MPL 2.0 — see [`DreamCompute/Resources/Console/novnc/LICENSE.txt`](DreamCompute/Resources/Console/novnc/LICENSE.txt).
 

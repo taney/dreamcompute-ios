@@ -2,7 +2,7 @@ import RFB from "./novnc/core/rfb.js";
 
 const params = new URLSearchParams(location.search);
 const demo = params.get("demo") === "1";
-const serverName = params.get("name") || "ubuntu-web-01";
+const serverName = params.get("name") || "demo-web-01";
 const wsURL = params.get("ws") || "";
 const initialScale = params.get("scale") || "fit";
 const initialMode = params.get("mode") || "touch";

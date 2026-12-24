@@ -180,6 +180,12 @@ struct ConsoleView: View {
             controller.setScrollMode(scrollMode)
             scheduleRefit()
             startScrollbackCache()
+            if model.screenshotScreen == .pasteAsTyped {
+                UIPasteboard.general.string = "uname -a\nUbuntu 24.04"
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
+                    showPasteAsTyped = true
+                }
+            }
         }
         .onChange(of: useRawHorizon) { _, fallback in
             controller.useFallback = fallback

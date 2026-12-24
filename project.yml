@@ -11,8 +11,8 @@ settings:
     SWIFT_VERSION: "5.0"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
     TARGETED_DEVICE_FAMILY: "1,2"
-    MARKETING_VERSION: "1.0.12"
-    CURRENT_PROJECT_VERSION: "13"
+    MARKETING_VERSION: "1.0.13"
+    CURRENT_PROJECT_VERSION: "14"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
 targets:
   DreamCompute:
@@ -43,8 +43,8 @@ targets:
       properties:
         CFBundleDisplayName: DreamCompute
         CFBundleName: DreamCompute
-        CFBundleShortVersionString: "1.0.12"
-        CFBundleVersion: "13"
+        CFBundleShortVersionString: "1.0.13"
+        CFBundleVersion: "14"
         NSFaceIDUsageDescription: "Unlock DreamCompute to access your saved OpenStack credentials and cloud instances."
         NSLocalNetworkUsageDescription: "DreamCompute uses the network to reach instance SSH, serial, and VNC consoles."
         UILaunchScreen: {}

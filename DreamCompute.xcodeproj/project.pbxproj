@@ -34,9 +34,11 @@
 		53FDE38D5ACFC751B4B39140 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 6C080C8E1EF5131C1271E363 /* Assets.xcassets */; };
 		5951E18BFCF5B5417DE170AD /* RFBClipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3FFF1AE6874AE628B8A2813C /* RFBClipboard.swift */; };
 		6321C1309046EA54CD5923B1 /* Console in Resources */ = {isa = PBXBuildFile; fileRef = 63DE60A62BE4BA66B9E21EB0 /* Console */; };
+		66331A032E427112E495D3AF /* SSHSessionLifecycle.swift in Sources */ = {isa = PBXBuildFile; fileRef = A47F45058F70A70DE73CC5D6 /* SSHSessionLifecycle.swift */; };
 		67C93347E4CE9551AAA19E7E /* RFBPointerEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8C777DDFCDB877AE7FBF11A /* RFBPointerEvent.swift */; };
 		6A35281B90958809314E9571 /* InstancesViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43032C6BB8F6372C4A2D4D40 /* InstancesViews.swift */; };
 		73291DDEFFD53FF145123375 /* ConsoleSessionAuth.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE9DEE34D3CC81C23A6D35F7 /* ConsoleSessionAuth.swift */; };
+		769F8C4839E4F81E554F2141 /* TerminalHeaderActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D9BE0465EBB337BDDE3FD2 /* TerminalHeaderActions.swift */; };
 		7D91064A9933DE56C1029962 /* BiometricLockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A669D262528C2B2453725EB /* BiometricLockView.swift */; };
 		87605A7EECC579C900206AE9 /* DreamComputeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DC81FECE1C9FE6B2DA74DCA /* DreamComputeTests.swift */; };
 		889081191632DF6560A58A3F /* ConsoleKeyboardSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37DFADFCA0324E61BA7AFAC7 /* ConsoleKeyboardSession.swift */; };
@@ -103,6 +105,7 @@
 		8C5F53A51135725E8F7F2152 /* RFBKeyEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RFBKeyEvent.swift; sourceTree = "<group>"; };
 		A21F607E3FF824C6AB413CAC /* DreamComputeApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DreamComputeApp.swift; sourceTree = "<group>"; };
 		A39B2A108A207C89EAAB897C /* SerialConsoleSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SerialConsoleSession.swift; sourceTree = "<group>"; };
+		A47F45058F70A70DE73CC5D6 /* SSHSessionLifecycle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHSessionLifecycle.swift; sourceTree = "<group>"; };
 		A557230798DE28AB2E112963 /* ConsoleCopySheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleCopySheet.swift; sourceTree = "<group>"; };
 		A5E29DDE484219B2E1C3F21D /* OpenStackClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenStackClient.swift; sourceTree = "<group>"; };
 		AE9DEE34D3CC81C23A6D35F7 /* ConsoleSessionAuth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConsoleSessionAuth.swift; sourceTree = "<group>"; };
@@ -110,6 +113,7 @@
 		B94AA32DC0DA2D12CC849AB2 /* SSHCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHCredentialStore.swift; sourceTree = "<group>"; };
 		C474DAF3410AC73D1C035681 /* Citadel */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Citadel; path = Vendor/Citadel; sourceTree = SOURCE_ROOT; };
 		C8C777DDFCDB877AE7FBF11A /* RFBPointerEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RFBPointerEvent.swift; sourceTree = "<group>"; };
+		D1D9BE0465EBB337BDDE3FD2 /* TerminalHeaderActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalHeaderActions.swift; sourceTree = "<group>"; };
 		D51A22590CBC46FF904E9C06 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		D51E9B7FA285AE0C867B1F1F /* OpenStackModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenStackModels.swift; sourceTree = "<group>"; };
 		E83255493CCDB6ED76B49A22 /* SSHConnectSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHConnectSheet.swift; sourceTree = "<group>"; };
@@ -197,6 +201,8 @@
 				3AD51CB3A1B13C475D70A4CE /* SSHDiagnostics.swift */,
 				287850E6FC70C6E26F433984 /* SSHHostSelection.swift */,
 				6EAA300188CAEAF21CEBC619 /* SSHSession.swift */,
+				A47F45058F70A70DE73CC5D6 /* SSHSessionLifecycle.swift */,
+				D1D9BE0465EBB337BDDE3FD2 /* TerminalHeaderActions.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -393,10 +399,12 @@
 				DEEEA834F75C7F51CC138101 /* SSHDiagnostics.swift in Sources */,
 				21C728AB8BA96BABB648584B /* SSHHostSelection.swift in Sources */,
 				04BCE5FA8804D1E0270BDA5B /* SSHSession.swift in Sources */,
+				66331A032E427112E495D3AF /* SSHSessionLifecycle.swift in Sources */,
 				2B0BC3EA70CE858D8281CC75 /* SerialConsoleSession.swift in Sources */,
 				A7B3F70F97160B61B90FB537 /* SettingsView.swift in Sources */,
 				D3B8953E9297CB82D5C17D9D /* SignInView.swift in Sources */,
 				20B8D33AE86503CAD0B37D9A /* TerminalConsoleView.swift in Sources */,
+				769F8C4839E4F81E554F2141 /* TerminalHeaderActions.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -492,7 +500,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -506,7 +514,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.12;
+				MARKETING_VERSION = 1.0.13;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -569,7 +577,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 13;
+				CURRENT_PROJECT_VERSION = 14;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
@@ -589,7 +597,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
-				MARKETING_VERSION = 1.0.12;
+				MARKETING_VERSION = 1.0.13;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;

@@ -7,6 +7,8 @@ enum ScreenshotScreen: String {
     case signin
     case dashboard
     case console
+    case ssh
+    case pasteAsTyped
     case settings
     case lock
 }
@@ -167,6 +169,19 @@ final class AppModel: ObservableObject {
         case .dashboard:
             startDemo()
         case .console:
+            startDemo()
+            settings.pointerMode = .trackpad
+            persistSettings()
+            if let server = servers.first {
+                consoleSession = try? ConsoleURLParser.parse(DemoData.demoConsoleURL(for: server))
+                consoleServer = server
+            }
+        case .ssh:
+            startDemo()
+            if let server = servers.first {
+                openSSH(for: server)
+            }
+        case .pasteAsTyped:
             startDemo()
             settings.pointerMode = .trackpad
             persistSettings()

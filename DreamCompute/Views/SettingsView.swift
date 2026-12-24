@@ -49,6 +49,10 @@ struct SettingsView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    Toggle("Reconnect SSH on Return", isOn: $model.settings.sshAutoReconnect)
+                    Text("Keeps a short background grace window with SSH keepalives, then reconnects without clearing scrollback if iOS closed the socket.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Security") {
