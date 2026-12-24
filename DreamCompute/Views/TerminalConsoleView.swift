@@ -58,10 +58,16 @@ struct TerminalConsoleView: View {
                 Text(session.status)
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.75))
-                    .lineLimit(1)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity, alignment: .leading)
+            .onTapGesture {
+                if !session.lastDiagnostic.isEmpty {
+                    copy(session.lastDiagnostic)
+                }
+            }
 
             Button("Copy Screen") { copy(session.copyScreen()) }
                 .font(.caption.weight(.semibold))
@@ -70,6 +76,12 @@ struct TerminalConsoleView: View {
             Button("Copy All") { copy(session.copyAll()) }
                 .font(.caption.weight(.semibold))
                 .buttonStyle(.borderedProminent)
+            if session.canCopyDiagnostic {
+                Button("Copy Error") { copy(session.lastDiagnostic) }
+                    .font(.caption.weight(.semibold))
+                    .buttonStyle(.bordered)
+                    .tint(.white)
+            }
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
@@ -81,14 +93,17 @@ struct TerminalConsoleView: View {
             HStack(spacing: 6) {
                 key("Esc") { session.sendBytes([0x1B]) }
                 key("Tab") { session.sendBytes([0x09]) }
+                key(session.ctrlArmed ? "Ctrl●" : "Ctrl") { session.toggleCtrl() }
                 key("Ctrl-C") { session.sendBytes([0x03]) }
                 key("Ctrl-D") { session.sendBytes([0x04]) }
+                key("~") { session.sendText("~") }
+                key("|") { session.sendText("|") }
+                key("/") { session.sendText("/") }
+                key("-") { session.sendText("-") }
                 key("↑") { session.sendBytes([0x1B, 0x5B, 0x41]) }
                 key("↓") { session.sendBytes([0x1B, 0x5B, 0x42]) }
                 key("→") { session.sendBytes([0x1B, 0x5B, 0x43]) }
                 key("←") { session.sendBytes([0x1B, 0x5B, 0x44]) }
-                key("Copy Screen") { copy(session.copyScreen()) }
-                key("Copy All") { copy(session.copyAll()) }
                 key("Paste") {
                     if let text = UIPasteboard.general.string {
                         session.sendText(text)
@@ -142,8 +157,11 @@ struct TerminalConsoleView: View {
 
 final class TerminalSessionController: ObservableObject {
     @Published var status = "Starting…"
+    @Published var lastDiagnostic = ""
+    @Published var ctrlArmed = false
     weak var terminalView: TerminalView?
     var onToast: ((String) -> Void)?
+    var canCopyDiagnostic: Bool { !lastDiagnostic.isEmpty }
 
     private let ssh = SSHSession()
     private let serial = SerialConsoleSession()
@@ -151,14 +169,24 @@ final class TerminalSessionController: ObservableObject {
     private var demoBuffer = ""
     private var demoServer: CloudServer?
     private var demoKind: TerminalTransportKind = .ssh
+    private var pendingOutput = Data()
+    private var started = false
 
     func attach(_ view: TerminalView) {
         terminalView = view
         view.nativeBackgroundColor = .black
         view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
+        view.inputAccessoryView = nil
+        if !pendingOutput.isEmpty {
+            let buffered = pendingOutput
+            pendingOutput.removeAll()
+            view.feed(byteArray: ArraySlice(buffered))
+        }
     }
 
     func startDemo(server: CloudServer, kind: TerminalTransportKind) {
+        guard !started else { return }
+        started = true
         demo = true
         demoServer = server
         demoKind = kind
@@ -171,9 +199,17 @@ final class TerminalSessionController: ObservableObject {
     }
 
     func startSSH(_ login: SSHLogin) {
+        guard !started else { return }
+        started = true
         demo = false
+        lastDiagnostic = ""
         ssh.onOutput = { [weak self] data in
             DispatchQueue.main.async { self?.feed(data) }
+        }
+        ssh.onDiagnostic = { [weak self] text in
+            DispatchQueue.main.async {
+                self?.lastDiagnostic += text.replacingOccurrences(of: "\r\n", with: "\n")
+            }
         }
         ssh.onStatus = { [weak self] text in
             DispatchQueue.main.async { self?.status = text }
@@ -185,6 +221,8 @@ final class TerminalSessionController: ObservableObject {
     }
 
     func startSerial(_ console: ParsedConsole) {
+        guard !started else { return }
+        started = true
         demo = false
         serial.onOutput = { [weak self] data in
             DispatchQueue.main.async { self?.feed(data) }
@@ -206,13 +244,26 @@ final class TerminalSessionController: ObservableObject {
         send(Data(text.utf8))
     }
 
+    func toggleCtrl() {
+        ctrlArmed.toggle()
+    }
+
     func send(_ data: Data) {
+        var payload = data
+        if ctrlArmed, let first = payload.first {
+            ctrlArmed = false
+            if first >= 0x40 && first <= 0x7E {
+                payload = Data([first & 0x1F]) + payload.dropFirst()
+            } else if first >= 0x61 && first <= 0x7A {
+                payload = Data([first - 0x60]) + payload.dropFirst()
+            }
+        }
         if demo {
-            handleDemo(data)
+            handleDemo(payload)
             return
         }
-        ssh.send(data)
-        serial.send(data)
+        ssh.send(payload)
+        serial.send(payload)
     }
 
     func resize(cols: Int, rows: Int) {
@@ -235,14 +286,19 @@ final class TerminalSessionController: ObservableObject {
     func stop() {
         ssh.disconnect()
         serial.disconnect()
+        started = false
     }
 
     private func feed(_ text: String) {
-        terminalView?.feed(text: text)
+        feed(Data(text.utf8))
     }
 
     private func feed(_ data: Data) {
-        terminalView?.feed(byteArray: ArraySlice(data))
+        if let terminalView {
+            terminalView.feed(byteArray: ArraySlice(data))
+        } else {
+            pendingOutput.append(data)
+        }
     }
 
     private func handleDemo(_ data: Data) {
@@ -277,13 +333,17 @@ private struct SwiftTermHost: UIViewRepresentable {
     func makeUIView(context: Context) -> TerminalView {
         let view = TerminalView(frame: .zero, font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
         view.terminalDelegate = context.coordinator
+        view.inputAccessoryView = nil
         controller.attach(view)
-        _ = view.becomeFirstResponder()
+        DispatchQueue.main.async {
+            _ = view.becomeFirstResponder()
+        }
         return view
     }
 
     func updateUIView(_ uiView: TerminalView, context: Context) {
         controller.attach(uiView)
+        uiView.inputAccessoryView = nil
         uiView.terminalDelegate = context.coordinator
     }
 

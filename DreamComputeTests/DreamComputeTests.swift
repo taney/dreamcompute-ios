@@ -1180,7 +1180,88 @@ final class ConsoleScrollbackTests: XCTestCase {
         XCTAssertEqual(login.port, 22)
         XCTAssertEqual(login.host, "173.236.214.21")
         XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"))
-        XCTAssertEqual(SSHKeyImport.ImportError.pemNeedsConversion.errorDescription?.contains("OpenSSH"), true)
+        XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"))
+        XCTAssertEqual(SSHKeyImport.normalized("  -----BEGIN OPENSSH PRIVATE KEY-----\r\nabc\r\n-----END OPENSSH PRIVATE KEY-----\r\n").contains("\r"), false)
+    }
+
+    func testSSHHostSelectionPrefersPublicIPv4OverPrivateAndIPv6() {
+        let server = CloudServer(
+            id: "srv-multi",
+            name: "HPitSHS1",
+            status: "ACTIVE",
+            taskState: nil,
+            availabilityZone: "iad2",
+            addresses: [
+                NovaAddress(addr: "10.10.4.18", version: 4, kind: .fixed),
+                NovaAddress(addr: "2607:f298:5:101d::42", version: 6, kind: .floating),
+                NovaAddress(addr: "173.236.214.21", version: 4, kind: .fixed)
+            ],
+            flavor: NovaFlavor(id: "100", name: "gp1.supersonic", vcpus: 1, ramMB: 2048, diskGB: 80),
+            imageName: "Ubuntu 24.04 LTS",
+            created: nil
+        )
+        XCTAssertEqual(SSHHostSelection.preferredHost(for: server), "173.236.214.21")
+        XCTAssertEqual(
+            SSHHostSelection.rankedAddresses(for: server),
+            ["173.236.214.21", "2607:f298:5:101d::42", "10.10.4.18"]
+        )
+        XCTAssertEqual(SSHLogin.defaults(for: server).host, "173.236.214.21")
+        XCTAssertEqual(server.primaryAddress, "173.236.214.21")
+        XCTAssertTrue(SSHHostSelection.isPublicIPv4("173.236.214.21"))
+        XCTAssertTrue(SSHHostSelection.isPrivateIPv4("10.10.4.18"))
+        XCTAssertTrue(SSHHostSelection.isPublicIPv6("2607:f298:5:101d::42"))
+    }
+
+    func testNovaDecoderTreatsFixedPublicIPv4AsPublic() throws {
+        let json = """
+        {
+          "servers": [
+            {
+              "id": "srv-public-fixed",
+              "name": "HPitSHS1",
+              "status": "ACTIVE",
+              "flavor": {"id": "100"},
+              "addresses": {
+                "public": [
+                  {"addr": "173.236.214.99", "version": 4, "OS-EXT-IPS:type": "fixed"},
+                  {"addr": "2607:f298:5:101d::99", "version": 6, "OS-EXT-IPS:type": "fixed"}
+                ],
+                "private": [
+                  {"addr": "10.10.4.18", "version": 4, "OS-EXT-IPS:type": "fixed"}
+                ]
+              }
+            }
+          ]
+        }
+        """.data(using: .utf8)!
+        let servers = try NovaDecoder.decodeServers(json, flavors: [:])
+        XCTAssertEqual(servers[0].publicIPs.contains("173.236.214.99"), true)
+        XCTAssertEqual(SSHHostSelection.preferredHost(for: servers[0]), "173.236.214.99")
+        XCTAssertEqual(servers[0].privateIPs, ["10.10.4.18"])
+    }
+
+    func testSSHDiagnosticsNeverHideTheUnderlyingError() {
+        struct OpaqueSSHFailure: Error {}
+        let formatted = SSHDiagnostics.format(OpaqueSSHFailure(), login: SSHLogin.defaults(for: DemoData.servers[0]))
+        XCTAssertTrue(formatted.contains("SSH connection failed"))
+        XCTAssertTrue(formatted.contains("OpaqueSSHFailure"))
+        XCTAssertTrue(formatted.contains("Hint:"))
+        XCTAssertFalse(SSHDiagnostics.detailedMessage(OpaqueSSHFailure()).isEmpty)
+
+        let passwordHint = SSHDiagnostics.hint(for: SSHSessionError.missingCredentials, login: nil) ?? ""
+        XCTAssertTrue(passwordHint.contains("SSH private key") || passwordHint.contains("ubuntu"))
+
+        let keyError = SSHSessionError.key("bad key")
+        XCTAssertEqual(SSHDiagnostics.detailedMessage(keyError), "bad key")
+        XCTAssertEqual(SSHDiagnostics.headerStatus(for: keyError), "bad key")
+    }
+
+    func testSSHKeyImportClassifiesOpenSSHAndPEM() {
+        XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN OPENSSH PRIVATE KEY-----\nMII\n-----END OPENSSH PRIVATE KEY-----"))
+        XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN PRIVATE KEY-----\nMII\n-----END PRIVATE KEY-----"))
+        XCTAssertFalse(SSHKeyImport.looksLikePEM("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI"))
+        XCTAssertEqual(SSHKeyImport.ImportError.unsupported.errorDescription?.contains("ECDSA"), true)
+        XCTAssertThrowsError(try SSHKeyLoader.authentication(username: "ubuntu", keyText: "not-a-key", passphrase: ""))
     }
 
     func testSerialWebSocketRequestAdvertisesBinaryAndBase64() {

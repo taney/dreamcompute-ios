@@ -8,16 +8,48 @@ struct SSHLogin: Codable, Equatable {
     var password: String
     var privateKey: String
     var passphrase: String
+    var fallbackHosts: [String]
 
     static func defaults(for server: CloudServer) -> SSHLogin {
-        SSHLogin(
-            host: server.primaryAddress ?? "",
+        let host = SSHHostSelection.preferredHost(for: server)
+        return SSHLogin(
+            host: host,
             port: 22,
             username: "ubuntu",
             password: "",
             privateKey: "",
-            passphrase: ""
+            passphrase: "",
+            fallbackHosts: SSHHostSelection.fallbackHosts(for: server, preferred: host)
         )
+    }
+
+    init(
+        host: String,
+        port: Int,
+        username: String,
+        password: String,
+        privateKey: String,
+        passphrase: String,
+        fallbackHosts: [String] = []
+    ) {
+        self.host = host
+        self.port = port
+        self.username = username
+        self.password = password
+        self.privateKey = privateKey
+        self.passphrase = passphrase
+        self.fallbackHosts = fallbackHosts
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        host = try container.decode(String.self, forKey: .host)
+        port = try container.decode(Int.self, forKey: .port)
+        username = try container.decode(String.self, forKey: .username)
+        password = try container.decode(String.self, forKey: .password)
+        privateKey = try container.decode(String.self, forKey: .privateKey)
+        passphrase = try container.decode(String.self, forKey: .passphrase)
+        fallbackHosts = try container.decodeIfPresent([String].self, forKey: .fallbackHosts) ?? []
     }
 
     var usesKey: Bool {
@@ -92,7 +124,7 @@ enum SSHKeyImport {
             case .pemNeedsConversion:
                 return "This looks like a PEM key from Horizon. Convert it with ssh-keygen -p -f key.pem -m openssh, then paste the OpenSSH private key."
             case .unsupported:
-                return "Use an OpenSSH ed25519 or RSA private key, or password authentication."
+                return "Use an OpenSSH or PEM ed25519, RSA, or ECDSA private key, or password authentication."
             }
         }
     }
@@ -106,6 +138,9 @@ enum SSHKeyImport {
     }
 
     static func normalized(_ text: String) -> String {
-        text.trimmingCharacters(in: .whitespacesAndNewlines)
+        text
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .replacingOccurrences(of: "\r", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 }
