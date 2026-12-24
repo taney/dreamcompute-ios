@@ -23,8 +23,8 @@
 
 | | |
 |---|---|
-| **Release** | DreamCompute v1.0.12 (build 13) |
-| **Direct download** | `DreamCompute-v1.0.12-b13-unsigned.ipa` (unsigned) |
+| **Release** | [DreamCompute v1.0.12 (build 13)](https://github.com/taney/dreamcompute-ios/releases/tag/v1.0.12-b13) |
+| **Direct download** | [DreamCompute-v1.0.12-b13-unsigned.ipa](https://github.com/taney/dreamcompute-ios/releases/download/v1.0.12-b13/DreamCompute-v1.0.12-b13-unsigned.ipa) (unsigned, 5,889,229 bytes) |
 | **Highlights** | SSH now prefers the public IPv4, supports RSA SHA-2 / keyboard-interactive / PEM keys, prints full terminal diagnostics, and uses one keyboard accessory bar · Settings → About shows **Version 1.0.12 (13)** |
 
 ### What's new in 1.0.12
@@ -53,7 +53,7 @@
 
 - **OpenStack / DreamCompute instance management** — Keystone v3 username/password sign-in, project discovery, openrc.sh import, and a Nova instances dashboard with status, flavor, image, and IP details, power actions (start, stop, soft/hard reboot), and the console log.
 - **Interactive VNC console** — bundled noVNC client over a native binary WebSocket bridge, Fit / Fill / 1:1 scaling, pinch-zoom and pan, two-finger wheel scrolling, Touch and Trackpad pointer modes, a native iOS keyboard, an accessory key bar (Esc, Tab, Ctrl, Alt, Scroll, Shift+PgUp/PgDn), Caps Lock reset from QEMU LED state, QEMU extended key events, **Copy Screen** / **Copy All** with cached OCR and Live Text selection, and a Web Fallback to Nova's raw console URL.
-- **SSH and serial terminals** — WebSSH-style sessions with scrollback, direct text selection, **Copy Screen**, and **Copy All**. SSH needs the instance address plus a password or OpenSSH key. Serial uses Nova's websocket proxy when the deployment exposes it.
+- **SSH and serial terminals** — WebSSH-style sessions with scrollback, direct text selection, **Copy Screen**, and **Copy All**. SSH picks the instance's public IPv4 by default (then public IPv6, then private addresses), lets you edit the host and port or tap an address chip, and falls back to the other addresses if a connection fails. It signs in with a password (including keyboard-interactive/PAM servers) or an OpenSSH Ed25519/ECDSA or Horizon PEM key, and signs RSA keys with `rsa-sha2-256` so Ubuntu 22.04/24.04 accepts them. Connection progress and full, untruncated errors are printed in the terminal with a **Copy Error** button, and the terminal has a single keyboard accessory bar (Esc, Tab, Ctrl, Ctrl-C, Ctrl-D, `~`, `|`, `/`, `-`, arrows, Paste). Serial uses Nova's websocket proxy when the deployment exposes it.
 - **Paste as Typed** — a formatting and review box before any keystrokes are sent, with **Trim**, **Single Line**, **Clear**, **Paste Clipboard**, character/line count, and a **Press Enter at end** toggle.
 - **Face ID / Touch ID app lock** — saved credentials and cloud instances stay hidden until you unlock with biometrics or the device passcode, and instance data is hidden in the app switcher while the lock is enabled.
 - **Native iPhone Duo layout** — edge-to-edge, full-bleed layout that adapts between compact iPhone widths and the unfolded iPhone Duo display, with no letterboxing.
