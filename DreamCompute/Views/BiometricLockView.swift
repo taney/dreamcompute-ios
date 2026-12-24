@@ -101,3 +101,21 @@ struct AppSwitcherPrivacyCover: View {
         .accessibilityHidden(true)
     }
 }
+
+extension View {
+    func appLockOverlay(lock: BiometricLockManager, model: AppModel) -> some View {
+        overlay {
+            if lock.isLocked {
+                BiometricLockView(
+                    lock: lock,
+                    allowsAutoPrompt: model.allowsLockAutoPrompt,
+                    onSignOut: { model.signOutFromLock() }
+                )
+                .zIndex(100)
+            } else if lock.showsPrivacyCover {
+                AppSwitcherPrivacyCover()
+                    .zIndex(99)
+            }
+        }
+    }
+}

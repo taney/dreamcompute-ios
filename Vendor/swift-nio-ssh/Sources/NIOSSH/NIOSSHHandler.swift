@@ -293,6 +293,33 @@ extension NIOSSHHandler {
         self.sendGlobalRequestsIfPossible()
     }
 
+    /// Sends an OpenSSH-style keepalive global request. Servers typically refuse unknown
+    /// request names; the round trip still proves the encrypted socket is alive.
+    public func sendKeepAlive(promise: EventLoopPromise<Void>? = nil) {
+        guard let channel = self.channel else {
+            promise?.fail(ChannelError.ioOnClosedChannel)
+            return
+        }
+        let reply = channel.eventLoop.makePromise(of: ByteBuffer?.self)
+        reply.futureResult.whenComplete { result in
+            switch result {
+            case .success:
+                promise?.succeed(())
+            case .failure(let error):
+                if let sshError = error as? NIOSSHError, sshError.type == .globalRequestRefused {
+                    promise?.succeed(())
+                } else {
+                    promise?.fail(error)
+                }
+            }
+        }
+        let message = SSHMessage.GlobalRequestMessage(
+            wantReply: true,
+            type: .unknown("keepalive@openssh.com", channel.allocator.buffer(capacity: 0))
+        )
+        self.sendGlobalRequestMessage(message, promise: reply)
+    }
+
     private func dropAllPendingGlobalRequests(_ error: Error) {
         while let next = self.pendingGlobalRequests.popFirst() {
             next.1?.fail(error)

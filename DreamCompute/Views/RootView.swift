@@ -17,13 +17,7 @@ private struct ProtectedRoot: View {
     var body: some View {
         ZStack {
             Group {
-                if lock.isLocked {
-                    BiometricLockView(
-                        lock: lock,
-                        allowsAutoPrompt: model.allowsLockAutoPrompt,
-                        onSignOut: { model.signOutFromLock() }
-                    )
-                } else if model.isBusy && !model.isSignedIn && model.hasSavedCredentials {
+                if model.isBusy && !model.isSignedIn && model.hasSavedCredentials && !lock.isLocked {
                     ProgressView("Signing in…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.isSignedIn {
@@ -34,11 +28,8 @@ private struct ProtectedRoot: View {
                     SignInView()
                 }
             }
-
-            if lock.showsPrivacyCover {
-                AppSwitcherPrivacyCover()
-            }
         }
+        .appLockOverlay(lock: lock, model: model)
         .onChange(of: scenePhase) { _, phase in
             model.handleScenePhase(phase)
         }
@@ -53,12 +44,15 @@ private struct ProtectedRoot: View {
         }
         .fullScreenCover(item: $model.consoleServer) { server in
             ConsoleView(server: server)
+                .appLockOverlay(lock: lock, model: model)
         }
         .fullScreenCover(item: $model.sshServer) { server in
             TerminalConsoleView(server: server, kind: .ssh, sshLogin: model.sshLogin)
+                .appLockOverlay(lock: lock, model: model)
         }
         .fullScreenCover(item: $model.serialServer) { server in
             TerminalConsoleView(server: server, kind: .serial, serialConsole: model.serialSession)
+                .appLockOverlay(lock: lock, model: model)
         }
         .sheet(item: $model.pendingSSHServer) { server in
             SSHConnectSheet(server: server) { login in
@@ -77,7 +71,11 @@ private struct ProtectedRoot: View {
             Text(model.pendingPower?.action.confirmMessage ?? "")
         }
         .alert("DreamCompute", isPresented: Binding(
-            get: { model.errorMessage != nil && model.isSignedIn },
+            get: {
+                guard model.isSignedIn, let message = model.errorMessage else { return false }
+                let lowered = message.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                return lowered != "cancelled" && lowered != "canceled"
+            },
             set: { if !$0 { model.errorMessage = nil } }
         )) {
             Button("OK", role: .cancel) { model.errorMessage = nil }

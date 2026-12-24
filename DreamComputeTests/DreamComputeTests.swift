@@ -271,7 +271,7 @@ final class NovaDecoderTests: XCTestCase {
           "servers": [
             {
               "id": "srv-1",
-              "name": "ubuntu-web-01",
+              "name": "demo-web-01",
               "status": "ACTIVE",
               "OS-EXT-AZ:availability_zone": "iad2",
               "OS-EXT-STS:task_state": null,
@@ -281,13 +281,13 @@ final class NovaDecoderTests: XCTestCase {
               "addresses": {
                 "public": [
                   {"addr": "10.10.4.18", "version": 4, "OS-EXT-IPS:type": "fixed"},
-                  {"addr": "173.236.214.21", "version": 4, "OS-EXT-IPS:type": "floating"}
+                  {"addr": "203.0.113.10", "version": 4, "OS-EXT-IPS:type": "floating"}
                 ]
               }
             },
             {
               "id": "srv-2",
-              "name": "ubuntu-db-01",
+              "name": "demo-db-02",
               "status": "SHUTOFF",
               "flavor": {"id": "100"},
               "addresses": {
@@ -304,9 +304,9 @@ final class NovaDecoderTests: XCTestCase {
         ]
         let servers = try NovaDecoder.decodeServers(json, flavors: flavors)
         XCTAssertEqual(servers.count, 2)
-        XCTAssertEqual(servers[0].name, "ubuntu-web-01")
+        XCTAssertEqual(servers[0].name, "demo-web-01")
         XCTAssertEqual(servers[0].status, "ACTIVE")
-        XCTAssertEqual(servers[0].publicIPs, ["173.236.214.21"])
+        XCTAssertEqual(servers[0].publicIPs, ["203.0.113.10"])
         XCTAssertEqual(servers[0].privateIPs, ["10.10.4.18"])
         XCTAssertEqual(servers[0].flavor.vcpus, 1)
         XCTAssertEqual(servers[0].regionLabel, "iad2")
@@ -330,7 +330,7 @@ final class NovaDecoderTests: XCTestCase {
 
     func testConsoleOutputDecoding() throws {
         let json = """
-        {"output": "Ubuntu 24.04.1 LTS ubuntu-web-01 ttyS0\\nlogin:"}
+        {"output": "Ubuntu 24.04.1 LTS demo-web-01 ttyS0\\nlogin:"}
         """.data(using: .utf8)!
         let output = try NovaDecoder.decodeConsoleOutput(json)
         XCTAssertTrue(output.contains("Ubuntu 24.04.1 LTS"))
@@ -988,10 +988,17 @@ final class BiometricLockManagerTests: XCTestCase {
     func testDefaultsProtectSavedCredentialsImmediately() {
         let manager = makeManager()
         XCTAssertTrue(manager.isEnabled)
-        XCTAssertEqual(manager.timeout, .immediately)
+        XCTAssertEqual(manager.timeout, .fiveMinutes)
         XCTAssertEqual(LockTimeout.immediately.seconds, 0)
         XCTAssertEqual(LockTimeout.oneMinute.seconds, 60)
         XCTAssertEqual(LockTimeout.fiveMinutes.seconds, 300)
+        XCTAssertEqual(LockTimeout.fifteenMinutes.seconds, 900)
+        XCTAssertEqual(LockTimeout.never.seconds, .infinity)
+        XCTAssertEqual(LockTimeout.fiveMinutes.title, "5 minutes")
+        XCTAssertFalse(LockTimeout.never.shouldLock(elapsed: 10_000))
+        XCTAssertTrue(LockTimeout.immediately.shouldLock(elapsed: 0))
+        XCTAssertFalse(LockTimeout.fiveMinutes.shouldLock(elapsed: 8))
+        XCTAssertTrue(LockTimeout.fiveMinutes.shouldLock(elapsed: 300))
         XCTAssertEqual(manager.unlockTitle, "Unlock with Face ID")
         XCTAssertEqual(manager.requireTitle, "Require Face ID")
         XCTAssertEqual(manager.symbolName, "faceid")
@@ -1025,7 +1032,7 @@ final class BiometricLockManagerTests: XCTestCase {
         authenticator.result = .canceled
         await manager.unlock()
         XCTAssertTrue(manager.isLocked)
-        XCTAssertEqual(manager.unlockMessage, "Authentication canceled.")
+        XCTAssertNil(manager.unlockMessage)
 
         authenticator.result = .failure("Face ID is locked.")
         await manager.unlock()
@@ -1075,6 +1082,40 @@ final class BiometricLockManagerTests: XCTestCase {
         XCTAssertTrue(manager.isLocked)
     }
 
+    func testQuickAppSwitchDoesNotLockWithFiveMinuteDefault() async {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: true)
+        authenticator.result = .success
+        await manager.unlock()
+        XCTAssertEqual(manager.timeout, .fiveMinutes)
+
+        manager.handle(visibility: .inactive, isSignedIn: true, hasSavedCredentials: true)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.isLocked)
+
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(8)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.isLocked)
+
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(301)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertTrue(manager.isLocked)
+    }
+
+    func testNeverTimeoutStaysUnlockedAfterLongBackground() async {
+        let manager = makeManager()
+        manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: true)
+        authenticator.result = .success
+        await manager.unlock()
+        manager.timeout = .never
+        manager.handle(visibility: .background, isSignedIn: true, hasSavedCredentials: true)
+        now = now.addingTimeInterval(3_600)
+        manager.handle(visibility: .active, isSignedIn: true, hasSavedCredentials: true)
+        XCTAssertFalse(manager.isLocked)
+    }
+
     func testInactiveShowsPrivacyCoverWithoutLocking() async {
         let manager = makeManager()
         manager.applyColdLaunch(hasSavedCredentials: false, isSignedIn: true)
@@ -1100,7 +1141,7 @@ final class BiometricLockManagerTests: XCTestCase {
         authenticator.result = .canceled
         await manager.setEnabled(false)
         XCTAssertTrue(manager.isEnabled)
-        XCTAssertEqual(manager.settingsMessage, "Authentication canceled.")
+        XCTAssertNil(manager.settingsMessage)
 
         authenticator.result = .success
         await manager.setEnabled(false)
@@ -1178,7 +1219,7 @@ final class ConsoleScrollbackTests: XCTestCase {
         let login = SSHLogin.defaults(for: DemoData.servers[0])
         XCTAssertEqual(login.username, "ubuntu")
         XCTAssertEqual(login.port, 22)
-        XCTAssertEqual(login.host, "173.236.214.21")
+        XCTAssertEqual(login.host, "203.0.113.10")
         XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"))
         XCTAssertTrue(SSHKeyImport.looksLikePEM("-----BEGIN RSA PRIVATE KEY-----\nabc\n-----END RSA PRIVATE KEY-----"))
         XCTAssertEqual(SSHKeyImport.normalized("  -----BEGIN OPENSSH PRIVATE KEY-----\r\nabc\r\n-----END OPENSSH PRIVATE KEY-----\r\n").contains("\r"), false)
@@ -1187,29 +1228,29 @@ final class ConsoleScrollbackTests: XCTestCase {
     func testSSHHostSelectionPrefersPublicIPv4OverPrivateAndIPv6() {
         let server = CloudServer(
             id: "srv-multi",
-            name: "HPitSHS1",
+            name: "demo-web-01",
             status: "ACTIVE",
             taskState: nil,
             availabilityZone: "iad2",
             addresses: [
                 NovaAddress(addr: "10.10.4.18", version: 4, kind: .fixed),
-                NovaAddress(addr: "2607:f298:5:101d::42", version: 6, kind: .floating),
-                NovaAddress(addr: "173.236.214.21", version: 4, kind: .fixed)
+                NovaAddress(addr: "2001:db8:5:101d::42", version: 6, kind: .floating),
+                NovaAddress(addr: "203.0.113.10", version: 4, kind: .fixed)
             ],
             flavor: NovaFlavor(id: "100", name: "gp1.supersonic", vcpus: 1, ramMB: 2048, diskGB: 80),
             imageName: "Ubuntu 24.04 LTS",
             created: nil
         )
-        XCTAssertEqual(SSHHostSelection.preferredHost(for: server), "173.236.214.21")
+        XCTAssertEqual(SSHHostSelection.preferredHost(for: server), "203.0.113.10")
         XCTAssertEqual(
             SSHHostSelection.rankedAddresses(for: server),
-            ["173.236.214.21", "2607:f298:5:101d::42", "10.10.4.18"]
+            ["203.0.113.10", "2001:db8:5:101d::42", "10.10.4.18"]
         )
-        XCTAssertEqual(SSHLogin.defaults(for: server).host, "173.236.214.21")
-        XCTAssertEqual(server.primaryAddress, "173.236.214.21")
-        XCTAssertTrue(SSHHostSelection.isPublicIPv4("173.236.214.21"))
+        XCTAssertEqual(SSHLogin.defaults(for: server).host, "203.0.113.10")
+        XCTAssertEqual(server.primaryAddress, "203.0.113.10")
+        XCTAssertTrue(SSHHostSelection.isPublicIPv4("203.0.113.10"))
         XCTAssertTrue(SSHHostSelection.isPrivateIPv4("10.10.4.18"))
-        XCTAssertTrue(SSHHostSelection.isPublicIPv6("2607:f298:5:101d::42"))
+        XCTAssertTrue(SSHHostSelection.isPublicIPv6("2001:db8:5:101d::42"))
     }
 
     func testNovaDecoderTreatsFixedPublicIPv4AsPublic() throws {
@@ -1218,13 +1259,13 @@ final class ConsoleScrollbackTests: XCTestCase {
           "servers": [
             {
               "id": "srv-public-fixed",
-              "name": "HPitSHS1",
+              "name": "demo-web-01",
               "status": "ACTIVE",
               "flavor": {"id": "100"},
               "addresses": {
                 "public": [
-                  {"addr": "173.236.214.99", "version": 4, "OS-EXT-IPS:type": "fixed"},
-                  {"addr": "2607:f298:5:101d::99", "version": 6, "OS-EXT-IPS:type": "fixed"}
+                  {"addr": "203.0.113.99", "version": 4, "OS-EXT-IPS:type": "fixed"},
+                  {"addr": "2001:db8:5:101d::99", "version": 6, "OS-EXT-IPS:type": "fixed"}
                 ],
                 "private": [
                   {"addr": "10.10.4.18", "version": 4, "OS-EXT-IPS:type": "fixed"}
@@ -1235,8 +1276,8 @@ final class ConsoleScrollbackTests: XCTestCase {
         }
         """.data(using: .utf8)!
         let servers = try NovaDecoder.decodeServers(json, flavors: [:])
-        XCTAssertEqual(servers[0].publicIPs.contains("173.236.214.99"), true)
-        XCTAssertEqual(SSHHostSelection.preferredHost(for: servers[0]), "173.236.214.99")
+        XCTAssertEqual(servers[0].publicIPs.contains("203.0.113.99"), true)
+        XCTAssertEqual(SSHHostSelection.preferredHost(for: servers[0]), "203.0.113.99")
         XCTAssertEqual(servers[0].privateIPs, ["10.10.4.18"])
     }
 
@@ -1273,5 +1314,265 @@ final class ConsoleScrollbackTests: XCTestCase {
             protocols: ["binary", "base64"]
         )
         XCTAssertEqual(request.value(forHTTPHeaderField: "Sec-WebSocket-Protocol"), "binary, base64")
+    }
+}
+
+final class TerminalHeaderActionsTests: XCTestCase {
+    func testTerminalChromeInsetsKeepTextAndKeysOffTheBezel() {
+        XCTAssertEqual(TerminalChromeLayout.headerLeadingPadding, 16)
+        XCTAssertEqual(TerminalChromeLayout.headerTrailingPadding, 12)
+        XCTAssertEqual(TerminalChromeLayout.terminalHorizontalPadding, 12)
+        XCTAssertEqual(TerminalChromeLayout.accessoryHorizontalPadding, 12)
+
+        let duoPortraitWidth: CGFloat = 430
+        let content = TerminalChromeLayout.contentWidth(
+            containerWidth: duoPortraitWidth,
+            safeLeading: 0,
+            safeTrailing: 0,
+            innerPadding: TerminalChromeLayout.terminalHorizontalPadding
+        )
+        XCTAssertEqual(content, 406)
+        XCTAssertEqual(TerminalChromeLayout.columns(contentWidth: content, cellWidth: 7.8), 52)
+        XCTAssertLessThan(
+            TerminalChromeLayout.columns(contentWidth: content, cellWidth: 7.8),
+            TerminalChromeLayout.columns(contentWidth: duoPortraitWidth, cellWidth: 7.8)
+        )
+    }
+
+    func testHeaderMenusExposeCopyAndPasteActions() {
+        XCTAssertEqual(TerminalHeaderActions.copyButtonTitle, "Copy")
+        XCTAssertEqual(TerminalHeaderActions.pasteButtonTitle, "Paste")
+        XCTAssertEqual(TerminalHeaderActions.copyMenuItems, ["Copy Screen", "Copy All", "Copy Error"])
+        XCTAssertEqual(TerminalHeaderActions.pasteMenuItems, ["Paste", "Paste & Run"])
+        XCTAssertEqual(TerminalHeaderActions.CopyKind.allCases.map(\.rawValue), TerminalHeaderActions.copyMenuItems)
+        XCTAssertEqual(TerminalHeaderActions.PasteKind.allCases.map(\.rawValue), TerminalHeaderActions.pasteMenuItems)
+        XCTAssertFalse(TerminalHeaderActions.PasteKind.paste.pressesEnter)
+        XCTAssertTrue(TerminalHeaderActions.PasteKind.pasteAndRun.pressesEnter)
+    }
+
+    func testPasteSendsClipboardWithoutEnterAndPasteAndRunAppendsReturn() {
+        XCTAssertEqual(TerminalHeaderActions.payload(for: "uname -a", pressEnter: false), "uname -a")
+        XCTAssertEqual(TerminalHeaderActions.payload(for: "uname -a", pressEnter: true), "uname -a\r")
+        XCTAssertEqual(TerminalHeaderActions.payload(for: "uname -a\n", pressEnter: true), "uname -a\n")
+        XCTAssertEqual(TerminalHeaderActions.payload(for: "uname -a\r", pressEnter: true), "uname -a\r")
+    }
+
+    func testPasteOutcomeRequiresConnectedSessionAndClipboardText() {
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: "uptime",
+                pressEnter: false,
+                status: "SSH connected",
+                isDemo: false,
+                kind: .ssh
+            ),
+            .send("uptime")
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: "uptime",
+                pressEnter: true,
+                status: "SSH connected",
+                isDemo: false,
+                kind: .ssh
+            ),
+            .send("uptime\r")
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: "",
+                pressEnter: false,
+                status: "SSH connected",
+                isDemo: false,
+                kind: .ssh
+            ),
+            .emptyClipboard
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: nil,
+                pressEnter: true,
+                status: "SSH connected",
+                isDemo: false,
+                kind: .ssh
+            ),
+            .emptyClipboard
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: "uptime",
+                pressEnter: false,
+                status: "Connecting ubuntu@203.0.113.10:22…",
+                isDemo: false,
+                kind: .ssh
+            ),
+            .notConnected
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.pasteOutcome(
+                clipboard: "uptime",
+                pressEnter: false,
+                status: "Demo SSH · select text directly",
+                isDemo: true,
+                kind: .ssh
+            ),
+            .send("uptime")
+        )
+        XCTAssertTrue(
+            TerminalHeaderActions.isSessionReady(
+                status: "Serial console connected",
+                isDemo: false,
+                kind: .serial
+            )
+        )
+        XCTAssertFalse(
+            TerminalHeaderActions.isSessionReady(
+                status: "Connecting serial console…",
+                isDemo: false,
+                kind: .serial
+            )
+        )
+    }
+
+    func testPasteAndCopyToastsDescribeEmptyClipboardAndDisconnects() {
+        XCTAssertEqual(
+            TerminalHeaderActions.toast(for: .emptyClipboard, pressEnter: false),
+            "Clipboard is empty"
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.toast(for: .notConnected, pressEnter: true),
+            "Session is not connected"
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.toast(for: .send("uname -a"), pressEnter: false),
+            "Pasted 8 chars"
+        )
+        XCTAssertEqual(
+            TerminalHeaderActions.toast(for: .send("uname -a\r"), pressEnter: true),
+            "Pasted 8 chars and ran"
+        )
+        XCTAssertEqual(TerminalHeaderActions.copyToast(for: ""), "Nothing to copy")
+        XCTAssertEqual(TerminalHeaderActions.copyToast(for: "abc"), "Copied 3 chars")
+    }
+
+    func testDemoFleetUsesSanitizedNamesAndDocumentationAddresses() {
+        XCTAssertEqual(DemoData.servers.map(\.name), [
+            "demo-web-01", "demo-api-02", "demo-db-02", "demo-build-ci", "demo-legacy-tty"
+        ])
+        XCTAssertEqual(SSHLogin.defaults(for: DemoData.servers[0]).host, "203.0.113.10")
+        XCTAssertFalse(DemoData.servers.contains(where: { $0.name == "HPitSHS1" }))
+        XCTAssertTrue(DemoTerminal.banner(server: DemoData.servers[0], kind: "SSH").contains("203.0.113.8"))
+        XCTAssertTrue(DemoTerminal.history(server: DemoData.servers[0]).contains("demo-web-01"))
+    }
+}
+
+final class SSHSessionLifecycleTests: XCTestCase {
+    func testBackgroundGraceStartsKeepaliveWindowAndEndsOnForeground() {
+        let connected = SSHSessionLifecycle.reduce(phase: .idle, event: .connected, autoReconnectEnabled: true)
+        XCTAssertEqual(connected.phase, .connected)
+        XCTAssertTrue(connected.startKeepalives)
+
+        let background = SSHSessionLifecycle.reduce(
+            phase: .connected,
+            event: .enteredBackground(sshConnected: true),
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(background.phase, .backgroundGrace)
+        XCTAssertTrue(background.beginBackgroundTask)
+        XCTAssertTrue(background.startKeepalives)
+        XCTAssertEqual(SSHSessionLifecycle.keepaliveInterval, 15)
+        XCTAssertEqual(SSHSessionLifecycle.backgroundGraceSeconds, 30)
+
+        let foreground = SSHSessionLifecycle.reduce(
+            phase: .backgroundGrace,
+            event: .enteredForeground,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(foreground.phase, .connected)
+        XCTAssertTrue(foreground.endBackgroundTask)
+        XCTAssertFalse(foreground.autoReconnect)
+        XCTAssertNil(foreground.statusLine)
+    }
+
+    func testBackgroundExpirationSuspendsWithoutClearingScrollback() {
+        let expired = SSHSessionLifecycle.reduce(
+            phase: .backgroundGrace,
+            event: .backgroundExpired,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(expired.phase, .suspended)
+        XCTAssertTrue(expired.endBackgroundTask)
+        XCTAssertTrue(expired.stopKeepalives)
+        XCTAssertTrue(expired.preserveScrollback)
+        XCTAssertFalse(expired.autoReconnect)
+    }
+
+    func testForegroundReconnectPreservesScrollbackWhenSocketDied() {
+        let closed = SSHSessionLifecycle.reduce(
+            phase: .backgroundGrace,
+            event: .socketClosed,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(closed.phase, .suspended)
+        XCTAssertTrue(closed.preserveScrollback)
+
+        let reconnect = SSHSessionLifecycle.reduce(
+            phase: .suspended,
+            event: .enteredForeground,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(reconnect.phase, .reconnecting)
+        XCTAssertTrue(reconnect.autoReconnect)
+        XCTAssertTrue(reconnect.preserveScrollback)
+        XCTAssertEqual(reconnect.statusLine, "[Reconnecting...]")
+
+        let restored = SSHSessionLifecycle.reduce(
+            phase: .reconnecting,
+            event: .reconnectSucceeded,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(restored.phase, .connected)
+        XCTAssertEqual(restored.statusLine, "[Reconnected]")
+        XCTAssertTrue(restored.startKeepalives)
+        XCTAssertTrue(restored.preserveScrollback)
+    }
+
+    func testAutoReconnectToggleAndUserStopSkipReconnect() {
+        let disabled = SSHSessionLifecycle.reduce(
+            phase: .suspended,
+            event: .enteredForeground,
+            autoReconnectEnabled: false
+        )
+        XCTAssertEqual(disabled.phase, .disconnected)
+        XCTAssertFalse(disabled.autoReconnect)
+
+        let stopped = SSHSessionLifecycle.reduce(
+            phase: .connected,
+            event: .userStopped,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(stopped.phase, .idle)
+        XCTAssertTrue(stopped.endBackgroundTask)
+        XCTAssertTrue(stopped.stopKeepalives)
+
+        let failed = SSHSessionLifecycle.reduce(
+            phase: .reconnecting,
+            event: .reconnectFailed,
+            autoReconnectEnabled: true
+        )
+        XCTAssertEqual(failed.phase, .disconnected)
+        XCTAssertTrue(failed.preserveScrollback)
+    }
+
+    func testSSHAutoReconnectDefaultsOnAndPersists() {
+        let suite = "dc.tests.ssh.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        XCTAssertTrue(AppSettings.load(from: defaults).sshAutoReconnect)
+        var settings = AppSettings.default
+        settings.sshAutoReconnect = false
+        settings.save(to: defaults)
+        XCTAssertFalse(AppSettings.load(from: defaults).sshAutoReconnect)
     }
 }

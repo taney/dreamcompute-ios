@@ -60,10 +60,24 @@ enum DemoTerminal {
     static func banner(server: CloudServer, kind: String) -> String {
         """
         DreamCompute demo \(kind) · \(server.name)\r
-        Ubuntu 24.04.1 LTS \(server.name) ttyS0\r
+        Ubuntu 24.04.1 LTS\r
         \r
-        Last login: Thu Dec 24 16:00:00 UTC 2026 from 10.10.0.4\r
-        ubuntu@\(server.name):~$ 
+        Last login: Thu Dec 24 16:00 from 203.0.113.8\r
+
+        """
+    }
+
+    static func history(server: CloudServer) -> String {
+        """
+        ubuntu@\(server.name):~$ uname -a\r
+        Linux \(server.name) 6.8.0 x86_64\r
+        ubuntu@\(server.name):~$ ls -l\r
+        total 28\r
+        drwxr-xr-x  2 root root  api\r
+        drwxr-xr-x  4 root root  backups\r
+        -rw-r--r--  1 root root  config\r
+        -rw-r--r--  1 root root  hostkey.ser\r
+
         """
     }
 

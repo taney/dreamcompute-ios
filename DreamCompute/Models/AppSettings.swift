@@ -68,13 +68,15 @@ struct AppSettings: Equatable {
     var trackpadSensitivity: Double
     var defaultScale: VNCScaleMode
     var pointerMode: PointerMode
+    var sshAutoReconnect: Bool
 
     static let `default` = AppSettings(
         appearance: .auto,
         displayZoom: .normal,
         trackpadSensitivity: 1.15,
         defaultScale: .fit,
-        pointerMode: .touch
+        pointerMode: .touch,
+        sshAutoReconnect: true
     )
 
     private enum Key {
@@ -83,6 +85,7 @@ struct AppSettings: Equatable {
         static let sensitivity = "dc.trackpadSensitivity"
         static let scale = "dc.defaultScale"
         static let pointer = "dc.pointerMode"
+        static let sshAutoReconnect = "dc.sshAutoReconnect"
     }
 
     static func load(from defaults: UserDefaults = .standard) -> AppSettings {
@@ -106,6 +109,9 @@ struct AppSettings: Equatable {
            let value = PointerMode(rawValue: raw) {
             settings.pointerMode = value
         }
+        if defaults.object(forKey: Key.sshAutoReconnect) != nil {
+            settings.sshAutoReconnect = defaults.bool(forKey: Key.sshAutoReconnect)
+        }
         return settings
     }
 
@@ -115,5 +121,6 @@ struct AppSettings: Equatable {
         defaults.set(trackpadSensitivity, forKey: Key.sensitivity)
         defaults.set(defaultScale.rawValue, forKey: Key.scale)
         defaults.set(pointerMode.rawValue, forKey: Key.pointer)
+        defaults.set(sshAutoReconnect, forKey: Key.sshAutoReconnect)
     }
 }

@@ -369,4 +369,13 @@ public final class SSHClient {
         self.userInitiatedClose = true
         try await self.session.channel.close()
     }
+
+    /// Round-trip an OpenSSH keepalive so idle sessions survive brief app switches.
+    public func sendKeepAlive() async throws {
+        try await session.channel.eventLoop.flatSubmit { [session] in
+            let promise = session.channel.eventLoop.makePromise(of: Void.self)
+            session.sshHandler.value.sendKeepAlive(promise: promise)
+            return promise.futureResult
+        }.get()
+    }
 }

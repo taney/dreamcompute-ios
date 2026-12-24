@@ -189,7 +189,7 @@ struct InstanceDetailView: View {
                 }
                 .buttonStyle(.bordered)
 
-                Text("SSH and Serial keep a full scrollback buffer with Copy Screen, Copy All, and direct text selection. VNC remains available for boot and recovery.")
+                Text("SSH and Serial keep a full scrollback buffer. Use the top-bar Copy and Paste menus for Copy Screen, Copy All, Copy Error, Paste, and Paste & Run. VNC remains available for boot and recovery.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
 
