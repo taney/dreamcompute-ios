@@ -15,6 +15,7 @@ struct TerminalConsoleView: View {
     var sshLogin: SSHLogin?
     var serialConsole: ParsedConsole?
 
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var session = TerminalSessionController()
     @State private var toast: String?
 
@@ -22,12 +23,17 @@ struct TerminalConsoleView: View {
         VStack(spacing: 0) {
             topBar
             SwiftTermHost(controller: session)
+                .padding(.horizontal, TerminalChromeLayout.terminalHorizontalPadding)
                 .background(Color.black)
             accessoryBar
         }
+        .safeAreaPadding(.horizontal)
         .background(Color.black.ignoresSafeArea())
         .onAppear { start() }
         .onDisappear { session.stop() }
+        .onChange(of: scenePhase) { _, phase in
+            session.handleScenePhase(phase, autoReconnect: model.settings.sshAutoReconnect)
+        }
         .overlay(alignment: .bottom) {
             if let toast {
                 Text(toast)
@@ -69,21 +75,37 @@ struct TerminalConsoleView: View {
                 }
             }
 
-            Button("Copy Screen") { copy(session.copyScreen()) }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.bordered)
-                .tint(.white)
-            Button("Copy All") { copy(session.copyAll()) }
-                .font(.caption.weight(.semibold))
-                .buttonStyle(.borderedProminent)
-            if session.canCopyDiagnostic {
-                Button("Copy Error") { copy(session.lastDiagnostic) }
+            Menu {
+                Button(TerminalHeaderActions.CopyKind.screen.rawValue) { copy(session.copyScreen()) }
+                Button(TerminalHeaderActions.CopyKind.all.rawValue) { copy(session.copyAll()) }
+                Button(TerminalHeaderActions.CopyKind.error.rawValue) { copy(session.lastDiagnostic) }
+                    .disabled(!session.canCopyDiagnostic)
+            } label: {
+                Text(TerminalHeaderActions.copyButtonTitle)
                     .font(.caption.weight(.semibold))
-                    .buttonStyle(.bordered)
-                    .tint(.white)
+                    .frame(minWidth: 44, minHeight: 28)
             }
+            .buttonStyle(.bordered)
+            .tint(.white)
+            .accessibilityLabel(TerminalHeaderActions.copyButtonTitle)
+
+            Menu {
+                Button(TerminalHeaderActions.PasteKind.paste.rawValue) {
+                    pasteFromClipboard(pressEnter: false)
+                }
+                Button(TerminalHeaderActions.PasteKind.pasteAndRun.rawValue) {
+                    pasteFromClipboard(pressEnter: true)
+                }
+            } label: {
+                Text(TerminalHeaderActions.pasteButtonTitle)
+                    .font(.caption.weight(.semibold))
+                    .frame(minWidth: 44, minHeight: 28)
+            }
+            .buttonStyle(.borderedProminent)
+            .accessibilityLabel(TerminalHeaderActions.pasteButtonTitle)
         }
-        .padding(.horizontal, 10)
+        .padding(.leading, TerminalChromeLayout.headerLeadingPadding)
+        .padding(.trailing, TerminalChromeLayout.headerTrailingPadding)
         .padding(.vertical, 6)
         .background(.black.opacity(0.72))
     }
@@ -104,14 +126,10 @@ struct TerminalConsoleView: View {
                 key("↓") { session.sendBytes([0x1B, 0x5B, 0x42]) }
                 key("→") { session.sendBytes([0x1B, 0x5B, 0x43]) }
                 key("←") { session.sendBytes([0x1B, 0x5B, 0x44]) }
-                key("Paste") {
-                    if let text = UIPasteboard.general.string {
-                        session.sendText(text)
-                    }
-                }
+                key("Paste") { pasteFromClipboard(pressEnter: false) }
             }
-            .padding(.horizontal, 8)
         }
+        .contentMargins(.horizontal, TerminalChromeLayout.accessoryHorizontalPadding, for: .scrollContent)
         .frame(height: 44)
         .background(.black.opacity(0.86))
     }
@@ -143,7 +161,21 @@ struct TerminalConsoleView: View {
 
     private func copy(_ text: String) {
         UIPasteboard.general.string = text
-        showToast(text.isEmpty ? "Nothing to copy" : "Copied \(text.count) chars")
+        showToast(TerminalHeaderActions.copyToast(for: text))
+    }
+
+    private func pasteFromClipboard(pressEnter: Bool) {
+        let outcome = TerminalHeaderActions.pasteOutcome(
+            clipboard: UIPasteboard.general.string,
+            pressEnter: pressEnter,
+            status: session.status,
+            isDemo: model.isDemo,
+            kind: kind
+        )
+        if case .send(let text) = outcome {
+            session.sendText(text)
+        }
+        showToast(TerminalHeaderActions.toast(for: outcome, pressEnter: pressEnter))
     }
 
     private func showToast(_ text: String) {
@@ -171,12 +203,19 @@ final class TerminalSessionController: ObservableObject {
     private var demoKind: TerminalTransportKind = .ssh
     private var pendingOutput = Data()
     private var started = false
+    private var lastSSHLogin: SSHLogin?
+    private var lifecyclePhase: SSHLifecyclePhase = .idle
+    private var autoReconnectEnabled = true
+    private var userStopped = false
+    private let backgroundTask = SSHBackgroundTaskController()
 
     func attach(_ view: TerminalView) {
         terminalView = view
         view.nativeBackgroundColor = .black
         view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
         view.inputAccessoryView = nil
+        view.contentInsetAdjustmentBehavior = .never
+        view.contentInset = .zero
         if !pendingOutput.isEmpty {
             let buffered = pendingOutput
             pendingOutput.removeAll()
@@ -192,9 +231,7 @@ final class TerminalSessionController: ObservableObject {
         demoKind = kind
         status = "Demo \(kind.rawValue.uppercased()) · select text directly"
         feed(DemoTerminal.banner(server: server, kind: kind.rawValue.uppercased()))
-        for index in 1...40 {
-            feed("scrollback line \(index): earlier \(kind.rawValue) output\r\n")
-        }
+        feed(DemoTerminal.history(server: server))
         feed("ubuntu@\(server.name):~$ ")
     }
 
@@ -202,6 +239,8 @@ final class TerminalSessionController: ObservableObject {
         guard !started else { return }
         started = true
         demo = false
+        userStopped = false
+        lastSSHLogin = login
         lastDiagnostic = ""
         ssh.onOutput = { [weak self] data in
             DispatchQueue.main.async { self?.feed(data) }
@@ -212,12 +251,102 @@ final class TerminalSessionController: ObservableObject {
             }
         }
         ssh.onStatus = { [weak self] text in
-            DispatchQueue.main.async { self?.status = text }
+            DispatchQueue.main.async { self?.handleSSHStatus(text) }
         }
         ssh.onClose = { [weak self] text in
-            DispatchQueue.main.async { self?.status = text }
+            DispatchQueue.main.async { self?.handleSSHClose(text) }
         }
         ssh.connect(login: login)
+    }
+
+    func handleScenePhase(_ phase: ScenePhase, autoReconnect: Bool) {
+        autoReconnectEnabled = autoReconnect
+        guard kindIsSSH, !demo, started, !userStopped else { return }
+        switch phase {
+        case .background:
+            applyLifecycle(.enteredBackground(sshConnected: ssh.isSocketActive || status == "SSH connected"))
+        case .active:
+            if lifecyclePhase == .suspended, ssh.isSocketActive {
+                lifecyclePhase = .connected
+                backgroundTask.end()
+                ssh.startKeepalives()
+                status = "SSH connected"
+                return
+            }
+            applyLifecycle(.enteredForeground)
+        default:
+            break
+        }
+    }
+
+    private var kindIsSSH: Bool { lastSSHLogin != nil }
+
+    private func handleSSHStatus(_ text: String) {
+        status = text
+        if text == "SSH connected" {
+            applyLifecycle(lifecyclePhase == .reconnecting ? .reconnectSucceeded : .connected)
+        } else if text == "Reconnect failed" {
+            applyLifecycle(.reconnectFailed)
+        }
+    }
+
+    private func handleSSHClose(_ text: String) {
+        guard !userStopped else {
+            status = text
+            return
+        }
+        if lifecyclePhase == .reconnecting {
+            applyLifecycle(.reconnectFailed)
+            status = text
+            return
+        }
+        applyLifecycle(.socketClosed)
+        if autoReconnectEnabled, lifecyclePhase == .suspended, UIApplication.shared.applicationState == .active {
+            applyLifecycle(.enteredForeground)
+            return
+        }
+        if lifecyclePhase == .disconnected || !autoReconnectEnabled {
+            status = text
+        }
+    }
+
+    private func applyLifecycle(_ event: SSHLifecycleEvent) {
+        let transition = SSHSessionLifecycle.reduce(
+            phase: lifecyclePhase,
+            event: event,
+            autoReconnectEnabled: autoReconnectEnabled
+        )
+        lifecyclePhase = transition.phase
+        if transition.beginBackgroundTask {
+            backgroundTask.begin { [weak self] in
+                self?.applyLifecycle(.backgroundExpired)
+            }
+        }
+        if transition.endBackgroundTask {
+            backgroundTask.end()
+        }
+        if transition.startKeepalives {
+            ssh.startKeepalives()
+        }
+        if transition.stopKeepalives {
+            ssh.stopKeepalives()
+        }
+        if let line = transition.statusLine {
+            feed("\r\n\(line)\r\n")
+        }
+        if transition.autoReconnect {
+            reconnectPreservingScrollback()
+        }
+        if transition.phase == .connected {
+            status = "SSH connected"
+        } else if transition.phase == .reconnecting {
+            status = "Reconnecting…"
+        }
+    }
+
+    private func reconnectPreservingScrollback() {
+        guard let lastSSHLogin else { return }
+        ssh.connect(login: lastSSHLogin, quiet: true)
     }
 
     func startSerial(_ console: ParsedConsole) {
@@ -284,9 +413,12 @@ final class TerminalSessionController: ObservableObject {
     }
 
     func stop() {
+        userStopped = true
+        applyLifecycle(.userStopped)
         ssh.disconnect()
         serial.disconnect()
         started = false
+        lastSSHLogin = nil
     }
 
     private func feed(_ text: String) {
@@ -334,6 +466,8 @@ private struct SwiftTermHost: UIViewRepresentable {
         let view = TerminalView(frame: .zero, font: UIFont.monospacedSystemFont(ofSize: 13, weight: .regular))
         view.terminalDelegate = context.coordinator
         view.inputAccessoryView = nil
+        view.contentInsetAdjustmentBehavior = .never
+        view.contentInset = .zero
         controller.attach(view)
         DispatchQueue.main.async {
             _ = view.becomeFirstResponder()

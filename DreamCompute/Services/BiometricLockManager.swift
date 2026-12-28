@@ -5,14 +5,18 @@ enum LockTimeout: String, CaseIterable, Identifiable, Codable {
     case immediately
     case oneMinute
     case fiveMinutes
+    case fifteenMinutes
+    case never
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
         case .immediately: return "Immediately"
-        case .oneMinute: return "1 Minute"
-        case .fiveMinutes: return "5 Minutes"
+        case .oneMinute: return "1 minute"
+        case .fiveMinutes: return "5 minutes"
+        case .fifteenMinutes: return "15 minutes"
+        case .never: return "Never"
         }
     }
 
@@ -21,6 +25,15 @@ enum LockTimeout: String, CaseIterable, Identifiable, Codable {
         case .immediately: return 0
         case .oneMinute: return 60
         case .fiveMinutes: return 300
+        case .fifteenMinutes: return 900
+        case .never: return .infinity
+        }
+    }
+
+    func shouldLock(elapsed: TimeInterval) -> Bool {
+        switch self {
+        case .never: return false
+        default: return elapsed >= seconds
         }
     }
 }
@@ -156,7 +169,7 @@ final class BiometricLockManager: ObservableObject {
            let stored = LockTimeout(rawValue: raw) {
             self.timeout = stored
         } else {
-            self.timeout = .immediately
+            self.timeout = .fiveMinutes
         }
     }
 
@@ -225,7 +238,7 @@ final class BiometricLockManager: ObservableObject {
             onUnlocked?()
         case .canceled:
             isLocked = true
-            unlockMessage = "Authentication canceled."
+            unlockMessage = nil
         case .failure(let message):
             isLocked = true
             unlockMessage = message
@@ -252,7 +265,7 @@ final class BiometricLockManager: ObservableObject {
             showsPrivacyCover = false
             backgroundedAt = nil
         case .canceled:
-            settingsMessage = "Authentication canceled."
+            settingsMessage = nil
         case .failure(let message):
             settingsMessage = message
         }
@@ -262,6 +275,8 @@ final class BiometricLockManager: ObservableObject {
         let protected = isEnabled && (isSignedIn || hasSavedCredentials)
         switch visibility {
         case .inactive:
+            // Control Center, notification center, and app-switcher peeks are inactive only.
+            // Do not record a background timestamp or engage the lock here.
             showsPrivacyCover = isEnabled && isSignedIn
         case .background:
             showsPrivacyCover = isEnabled && isSignedIn
@@ -273,7 +288,7 @@ final class BiometricLockManager: ObservableObject {
             guard let started = backgroundedAt else { return }
             backgroundedAt = nil
             let elapsed = now().timeIntervalSince(started)
-            if protected && elapsed >= timeout.seconds {
+            if protected && timeout.shouldLock(elapsed: elapsed) {
                 engageLock()
             }
         }

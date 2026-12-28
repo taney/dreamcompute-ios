@@ -11,12 +11,12 @@ enum DemoData {
     static let servers: [CloudServer] = [
         CloudServer(
             id: "a1b2c3d4-1111-4aaa-8bbb-000000000001",
-            name: "ubuntu-web-01",
+            name: "demo-web-01",
             status: "ACTIVE",
             taskState: nil,
             availabilityZone: "iad2",
             addresses: [
-                NovaAddress(addr: "173.236.214.21", version: 4, kind: .floating),
+                NovaAddress(addr: "203.0.113.10", version: 4, kind: .floating),
                 NovaAddress(addr: "10.10.4.18", version: 4, kind: .fixed)
             ],
             flavor: NovaFlavor(id: "gp1.supersonic", name: "gp1.supersonic", vcpus: 1, ramMB: 2048, diskGB: 80),
@@ -25,12 +25,12 @@ enum DemoData {
         ),
         CloudServer(
             id: "a1b2c3d4-1111-4aaa-8bbb-000000000002",
-            name: "ubuntu-api-02",
+            name: "demo-api-02",
             status: "ACTIVE",
             taskState: nil,
             availabilityZone: "iad2",
             addresses: [
-                NovaAddress(addr: "173.236.214.44", version: 4, kind: .floating),
+                NovaAddress(addr: "203.0.113.11", version: 4, kind: .floating),
                 NovaAddress(addr: "10.10.4.22", version: 4, kind: .fixed)
             ],
             flavor: NovaFlavor(id: "gp1.subsonic", name: "gp1.subsonic", vcpus: 1, ramMB: 1024, diskGB: 40),
@@ -39,7 +39,7 @@ enum DemoData {
         ),
         CloudServer(
             id: "a1b2c3d4-1111-4aaa-8bbb-000000000003",
-            name: "ubuntu-db-01",
+            name: "demo-db-02",
             status: "SHUTOFF",
             taskState: nil,
             availabilityZone: "iad2",
@@ -52,12 +52,12 @@ enum DemoData {
         ),
         CloudServer(
             id: "a1b2c3d4-1111-4aaa-8bbb-000000000004",
-            name: "ubuntu-build-ci",
+            name: "demo-build-ci",
             status: "REBOOT",
             taskState: "rebooting",
             availabilityZone: "iad2",
             addresses: [
-                NovaAddress(addr: "173.236.215.8", version: 4, kind: .floating),
+                NovaAddress(addr: "203.0.113.12", version: 4, kind: .floating),
                 NovaAddress(addr: "10.10.4.41", version: 4, kind: .fixed)
             ],
             flavor: NovaFlavor(id: "gp1.lightspeed", name: "gp1.lightspeed", vcpus: 4, ramMB: 8192, diskGB: 160),
@@ -66,7 +66,7 @@ enum DemoData {
         ),
         CloudServer(
             id: "a1b2c3d4-1111-4aaa-8bbb-000000000005",
-            name: "ubuntu-legacy-tty",
+            name: "demo-legacy-tty",
             status: "ERROR",
             taskState: nil,
             availabilityZone: "iad2",
@@ -90,7 +90,7 @@ enum DemoData {
 
         \(server.name) login: ubuntu
         Password:
-        Last login: Sun Dec 20 18:04:12 UTC 2026 from 10.10.0.4
+        Last login: Sun Dec 20 18:04:12 UTC 2026 from 203.0.113.8
         ubuntu@\(server.name):~$ uname -a
         Linux \(server.name) 6.8.0-51-generic #52-Ubuntu SMP x86_64 GNU/Linux
         ubuntu@\(server.name):~$ 

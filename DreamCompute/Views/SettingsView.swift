@@ -49,6 +49,10 @@ struct SettingsView: View {
                             Text(mode.title).tag(mode)
                         }
                     }
+                    Toggle("Reconnect SSH on Return", isOn: $model.settings.sshAutoReconnect)
+                    Text("Keeps a short background grace window with SSH keepalives, then reconnects without clearing scrollback if iOS closed the socket.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section("Security") {
@@ -64,7 +68,7 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                     }
                     if model.lock.isEnabled {
-                        Picker("Lock After", selection: Binding(
+                        Picker("Require Unlock After", selection: Binding(
                             get: { model.lock.timeout },
                             set: { model.lock.timeout = $0 }
                         )) {

@@ -28,13 +28,42 @@ final class SSHSession {
     private var client: SSHClient?
     private var writer: TTYStdinWriter?
     private var runTask: Task<Void, Never>?
+    private var keepaliveTask: Task<Void, Never>?
     private var cols = 80
     private var rows = 24
+    private var quietConnect = false
+    var isSocketActive: Bool { client?.isConnected == true && writer != nil }
 
-    func connect(login: SSHLogin) {
+    func connect(login: SSHLogin, quiet: Bool = false) {
         disconnect()
+        quietConnect = quiet
         runTask = Task { [weak self] in
             await self?.run(login: login)
+        }
+    }
+
+    func startKeepalives(interval: TimeInterval = SSHSessionLifecycle.keepaliveInterval) {
+        keepaliveTask?.cancel()
+        keepaliveTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+                guard !Task.isCancelled else { break }
+                await self?.sendKeepAlive()
+            }
+        }
+    }
+
+    func stopKeepalives() {
+        keepaliveTask?.cancel()
+        keepaliveTask = nil
+    }
+
+    func sendKeepAlive() async {
+        guard let client, client.isConnected else { return }
+        do {
+            try await client.sendKeepAlive()
+        } catch {
+            onClose?("SSH session ended")
         }
     }
 
@@ -57,6 +86,7 @@ final class SSHSession {
     }
 
     func disconnect() {
+        stopKeepalives()
         runTask?.cancel()
         runTask = nil
         writer = nil
@@ -72,8 +102,10 @@ final class SSHSession {
             let username = login.username.trimmingCharacters(in: .whitespacesAndNewlines)
             let hosts = candidateHosts(for: login)
             guard let first = hosts.first, !first.isEmpty else { throw SSHSessionError.missingHost }
-            emit(SSHDiagnostics.connectingLine(login: login.withHost(first)))
-            onStatus?("Connecting \(username)@\(first):\(login.port)…")
+            if !quietConnect {
+                emit(SSHDiagnostics.connectingLine(login: login.withHost(first)))
+            }
+            onStatus?(quietConnect ? "Reconnecting…" : "Connecting \(username)@\(first):\(login.port)…")
 
             let authFactory = try authenticationFactory(for: login)
             var lastError: Error?
@@ -83,7 +115,9 @@ final class SSHSession {
             for host in hosts {
                 if Task.isCancelled { throw CancellationError() }
                 if host != first {
-                    emit("Retrying \(username)@\(host):\(login.port)...")
+                    if !quietConnect {
+                        emit("Retrying \(username)@\(host):\(login.port)...")
+                    }
                     onStatus?("Trying \(host)…")
                 }
                 do {
@@ -113,9 +147,14 @@ final class SSHSession {
                 throw lastError ?? SSHSessionError.missingHost
             }
             self.client = client
-            emit("Authenticated to \(username)@\(usedHost):\(login.port)")
+            if !quietConnect {
+                emit("Authenticated to \(username)@\(usedHost):\(login.port)")
+            }
             onStatus?("SSH connected")
-            emit("Opening PTY xterm-256color \(cols)x\(rows)...")
+            if !quietConnect {
+                emit("Opening PTY xterm-256color \(cols)x\(rows)...")
+            }
+            startKeepalives()
             let request = SSHChannelRequestEvent.PseudoTerminalRequest(
                 wantReply: true,
                 term: "xterm-256color",
@@ -138,14 +177,24 @@ final class SSHSession {
                     }
                 }
             }
+            writer = nil
+            stopKeepalives()
             onClose?("SSH session ended")
         } catch is CancellationError {
-            onClose?("SSH closed")
+            writer = nil
+            stopKeepalives()
         } catch {
-            let report = SSHDiagnostics.format(error, login: login)
-            emit(report)
-            onStatus?(SSHDiagnostics.headerStatus(for: error))
-            onClose?(SSHDiagnostics.headerStatus(for: error))
+            writer = nil
+            stopKeepalives()
+            if quietConnect {
+                onStatus?("Reconnect failed")
+                onClose?("Reconnect failed")
+            } else {
+                let report = SSHDiagnostics.format(error, login: login)
+                emit(report)
+                onStatus?(SSHDiagnostics.headerStatus(for: error))
+                onClose?(SSHDiagnostics.headerStatus(for: error))
+            }
         }
     }
 
